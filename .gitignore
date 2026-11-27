@@ -1,0 +1,14 @@
+node_modules/
+dist/
+outputs/
+work/
+android/.idea/
+android/local.properties
+android/.gradle/
+android/**/build/
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example

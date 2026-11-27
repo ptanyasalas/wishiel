@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Wishiel</string>
+    <string name="title_activity_main">Wishiel</string>
+    <string name="package_name">com.wishiel.app</string>
+    <string name="custom_url_scheme">com.wishiel.app</string>
+</resources>

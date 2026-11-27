@@ -34,4 +34,3 @@ The `Deploy to GitHub Pages` workflow builds the app and publishes it to `https:
 ## Android
 
 The `android/` directory contains the Capacitor Android project. Use Android Studio or the provided npm scripts to build an Android package.
-
