@@ -30,7 +30,3 @@ npm run build
 ## GitHub Pages
 
 The `Deploy to GitHub Pages` workflow builds the app and publishes it to `https://ptanyasalas.github.io/wishiel/` whenever changes are pushed to `main`. GitHub Pages must use **GitHub Actions** as its deployment source.
-
-## Android
-
-The `android/` directory contains the Capacitor Android project. Use Android Studio or the provided npm scripts to build an Android package.
