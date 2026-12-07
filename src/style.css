@@ -553,3 +553,198 @@ button,.button,.themed-select-trigger,.collapse-button,.nav-item,.view-toggle,.h
   .footer{padding-inline:14px}
   .sidebar,.sidebar:hover,.sidebar.collapsed,.sidebar.collapsed:hover{background:#FFFFFF!important;border:1px solid #E4E4E7!important;box-shadow:0 8px 24px rgb(24 24 27 / 8%)!important}
 }
+
+.topbar{width:100%;max-width:none;margin:0;align-self:stretch}
+.cover-icon-picker,.cover-icon-grid{width:100%;min-width:0}
+.cover-icon-search{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.cover-icon-search input{width:0;flex:1 1 0}
+.cover-icon-search span{flex:0 0 auto}
+.brand-mark,.about-mark{background:transparent!important}
+.brand-mark img,.about-mark img{width:100%;height:100%;filter:none!important}
+@media(min-width:761px){
+  .sidebar .side-bottom .bottom-settings{width:100%;height:38px;margin:0!important;padding:0 11px!important;justify-content:flex-start;gap:11px}
+  .sidebar.collapsed .side-bottom .bottom-settings{width:38px;height:38px;margin:0 auto!important;padding:0!important;justify-content:center}
+}
+
+/* Responsive fixes: dock labels, narrow headings, history/list rows and modal stacking. */
+.history-list{grid-template-columns:minmax(0,1fr)}
+.modal-backdrop{z-index:60!important}
+.toast{z-index:70}
+
+/* Keep the floating dock labels legible and give every item the same hit area. */
+@media(min-width:421px) and (max-width:760px){
+  .sidebar .nav-item,.sidebar .bottom-settings{
+    flex:1 1 0!important;
+    width:auto!important;
+    min-width:0!important;
+    font-size:8px!important;
+    line-height:1.15!important
+  }
+  .sidebar .nav-item>span:not(.nav-count),.sidebar .bottom-settings>span{
+    display:block!important;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap
+  }
+  .sidebar .bottom-settings,.sidebar.collapsed .side-bottom .bottom-settings{
+    width:auto!important;
+    min-width:0!important;
+    margin:0!important;
+    padding:3px 1px!important;
+    border:0!important;
+    border-radius:12px!important;
+    justify-content:center!important;
+    gap:4px!important
+  }
+}
+
+/* The add button becomes icon-only on phones; hide its label without clipping it. */
+@media(max-width:520px){
+  .page-heading>.button.primary{
+    width:38px!important;
+    min-width:38px!important;
+    padding:0!important;
+    font-size:0!important;
+    gap:0!important;
+    overflow:hidden
+  }
+  .page-heading>.button.primary svg{margin:0!important}
+}
+
+/* Long page titles (Achievements) must not push the counter off-screen. */
+@media(max-width:360px){
+  .page-heading{gap:8px}
+  .page-heading h1{font-size:30px!important}
+}
+
+/* History rows: let the name use the full row and move status/date below it. */
+@media(max-width:900px){
+  .history-row{
+    display:grid!important;
+    grid-template-columns:35px minmax(0,1fr) auto auto auto;
+    grid-template-areas:"thumb title title title more" "thumb status meta date more";
+    column-gap:8px;
+    row-gap:3px;
+    align-items:center
+  }
+  .history-row>.history-thumb{grid-area:thumb;align-self:center}
+  .history-row>.history-title{grid-area:title;min-width:0}
+  .history-row>.status-pill{grid-area:status;justify-self:start;min-width:0}
+  .history-row>.history-meta{grid-area:meta;width:auto;min-width:0;justify-self:start}
+  .history-row>.history-date{grid-area:date;width:auto}
+  .history-row>.muted-icon{grid-area:more;align-self:center}
+}
+@media(max-width:760px){
+  .history-row>.history-date{display:none!important}
+}
+@media(max-width:520px){
+  .history-row>.history-title strong{
+    font-size:15px;
+    white-space:normal;
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical
+  }
+  .history-row>.history-title span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}
+
+/* List view: give the title its own full-width row before the metadata. */
+@media(max-width:900px){
+  .list-card .wish-card-body{
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:auto auto;
+    column-gap:10px;
+    row-gap:6px
+  }
+  .list-card .wish-card-head{grid-column:1/-1;grid-row:1;min-width:0}
+  .list-card .wait-stat{grid-column:1;grid-row:2;align-self:center;margin:0}
+  .list-card .card-footer{grid-column:2;grid-row:2;justify-self:end;min-width:0}
+}
+@media(max-width:520px){
+  .list-card .list-category{display:none}
+  .list-card .wish-card-head h3{
+    white-space:normal;
+    display:-webkit-box;
+    -webkit-line-clamp:2;
+    -webkit-box-orient:vertical
+  }
+  .list-card .wait-stat{grid-column:1/-1;grid-row:2}
+  .list-card .card-footer{grid-column:1/-1;grid-row:3;justify-self:stretch;flex-wrap:wrap;row-gap:2px}
+  .list-card .price-stat{margin-left:auto}
+}
+
+/* Keep modal headers and image-source controls from colliding on small phones. */
+@media(max-width:420px){
+  .wish-modal .modal-kicker{padding-right:32px}
+  .image-source{flex-wrap:wrap}
+  .image-source button{flex:0 1 auto;justify-content:center;white-space:nowrap}
+}
+
+/* On very narrow phones the search field needs its own full-width row. */
+@media(max-width:340px){
+  .toolbar .search-box{flex:1 1 100%;order:-1;padding-bottom:2px}
+}
+
+/* Milestone dates move below the copy instead of clipping at the card edge. */
+@media(max-width:520px){
+  .milestone-row{
+    display:grid;
+    grid-template-columns:34px minmax(0,1fr);
+    grid-template-areas:"icon info" "icon date";
+    column-gap:10px;
+    row-gap:3px;
+    align-items:center
+  }
+  .milestone-row>.milestone-icon{grid-area:icon;align-self:center}
+  .milestone-row>.milestone-info{grid-area:info;min-width:0}
+  .milestone-row>.milestone-date{grid-area:date;justify-self:start;margin-left:0;font-size:11px!important}
+}
+
+/* Composite search fields show focus on their frame, not as a nested ring on the input. */
+.cover-icon-search input,
+.cover-icon-search input:focus-visible{
+  padding:0!important;
+  min-height:0!important;
+  background:transparent!important;
+  border:0!important;
+  border-radius:0!important;
+  box-shadow:none!important;
+  outline:0!important
+}
+.cover-icon-search:focus-within{
+  border-color:#A1A1AA!important;
+  box-shadow:0 0 0 1px #A1A1AA!important
+}
+.cover-icon-search>svg{flex:none}
+.search-box input:focus-visible{outline:0!important}
+
+/* Narrow card columns: keep dates and prices on whole lines instead of splitting them. */
+.wish-card:not(.list-card) .card-footer{flex-wrap:wrap;row-gap:5px;align-items:flex-end}
+.wish-card:not(.list-card) .date-stat{flex:1 1 150px;min-width:0}
+.wish-card:not(.list-card) .target-info{min-width:0}
+.wish-card:not(.list-card) .price-stat{flex:0 0 auto;margin-left:auto;white-space:nowrap}
+
+/* Backup controls keep their full label and icon; the row stacks on very small screens. */
+.settings-row>div:first-child{min-width:0;flex:1 1 auto}
+.settings-row>.button,.settings-row>.upload-label,.settings-row>.themed-select{flex:none}
+@media(max-width:360px){
+  .settings-row:has(>.button),.settings-row:has(>.upload-label){
+    flex-wrap:wrap;
+    gap:8px;
+    padding:12px 0
+  }
+  .settings-row:has(>.button)>div:first-child,.settings-row:has(>.upload-label)>div:first-child{flex:1 1 100%}
+  .settings-row:has(>.button)>.button,.settings-row:has(>.upload-label)>.upload-label{margin-left:auto}
+}
+
+/* Toasts keep their natural width and grow vertically instead of becoming a narrow column. */
+.toast{
+  width:max-content;
+  max-width:calc(100vw - 28px);
+  height:auto;
+  min-height:39px;
+  padding:8px 15px 8px 8px;
+  line-height:1.4
+}
+.toast-check{flex:none}
