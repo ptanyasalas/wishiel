@@ -1,6 +1,7 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import 'material-symbols/rounded.css'
 import './style.css'
 // Avoid a previously installed production worker serving stale Vite assets on localhost.
 if (import.meta.env.DEV && 'serviceWorker' in navigator) {

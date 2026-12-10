@@ -6,16 +6,80 @@ import {
   useRef,
   useState,
   type ButtonHTMLAttributes,
-  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { AnimatePresence, motion, type HTMLMotionProps } from 'motion/react'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check, ChevronDown, Icon } from './icons'
 
 export const spring = { type: 'spring', stiffness: 520, damping: 34, mass: 0.7 } as const
 export const springSoft = { type: 'spring', stiffness: 260, damping: 30, mass: 0.9 } as const
 export const springBouncy = { type: 'spring', stiffness: 420, damping: 22, mass: 0.8 } as const
+
+const cookieShape =
+  'M 0.5000 0.1200 A 0.1161 0.1161 0 0 1 0.6900 0.1709 A 0.1161 0.1161 0 0 1 0.8291 0.3100 A 0.1161 0.1161 0 0 1 0.8800 0.5000 A 0.1161 0.1161 0 0 1 0.8291 0.6900 A 0.1161 0.1161 0 0 1 0.6900 0.8291 A 0.1161 0.1161 0 0 1 0.5000 0.8800 A 0.1161 0.1161 0 0 1 0.3100 0.8291 A 0.1161 0.1161 0 0 1 0.1709 0.6900 A 0.1161 0.1161 0 0 1 0.1200 0.5000 A 0.1161 0.1161 0 0 1 0.1709 0.3100 A 0.1161 0.1161 0 0 1 0.3100 0.1709 A 0.1161 0.1161 0 0 1 0.5000 0.1200 Z'
+
+const burstShape =
+  'M 0.5000 0.0200 C 0.5421 0.0200 0.5697 0.1717 0.6263 0.1951 C 0.6829 0.2186 0.8096 0.1308 0.8394 0.1606 C 0.8692 0.1904 0.7814 0.3171 0.8049 0.3737 C 0.8283 0.4303 0.9800 0.4579 0.9800 0.5000 C 0.9800 0.5421 0.8283 0.5697 0.8049 0.6263 C 0.7814 0.6829 0.8692 0.8096 0.8394 0.8394 C 0.8096 0.8692 0.6829 0.7814 0.6263 0.8049 C 0.5697 0.8283 0.5421 0.9800 0.5000 0.9800 C 0.4579 0.9800 0.4303 0.8283 0.3737 0.8049 C 0.3171 0.7814 0.1904 0.8692 0.1606 0.8394 C 0.1308 0.8096 0.2186 0.6829 0.1951 0.6263 C 0.1717 0.5697 0.0200 0.5421 0.0200 0.5000 C 0.0200 0.4579 0.1717 0.4303 0.1951 0.3737 C 0.2186 0.3171 0.1308 0.1904 0.1606 0.1606 C 0.1904 0.1308 0.3171 0.2186 0.3737 0.1951 C 0.4303 0.1717 0.4579 0.0200 0.5000 0.0200 Z'
+
+const squircleShape =
+  'M 0.5000 0.0000 C 0.8800 0.0000 1.0000 0.1200 1.0000 0.5000 C 1.0000 0.8800 0.8800 1.0000 0.5000 1.0000 C 0.1200 1.0000 0.0000 0.8800 0.0000 0.5000 C 0.0000 0.1200 0.1200 0.0000 0.5000 0.0000 Z'
+
+/**
+ * Inline SVG clip paths used for the M3 Expressive organic silhouettes.
+ * `objectBoundingBox` units let one definition follow any element size.
+ */
+export function ShapeDefs() {
+  return (
+    <svg className="shape-defs" aria-hidden="true" focusable="false">
+      <defs>
+        <clipPath id="wishiel-shape-cookie" clipPathUnits="objectBoundingBox">
+          <path d={cookieShape} />
+        </clipPath>
+        <clipPath id="wishiel-shape-burst" clipPathUnits="objectBoundingBox">
+          <path d={burstShape} />
+        </clipPath>
+        <clipPath id="wishiel-shape-squircle" clipPathUnits="objectBoundingBox">
+          <path d={squircleShape} />
+        </clipPath>
+      </defs>
+    </svg>
+  )
+}
+
+const wavyLine = `M 0 6 Q 2.5 0 5 6 ${Array.from(
+  { length: 19 },
+  (_, index) => `T ${(index + 2) * 5} 6`,
+).join(' ')}`
+
+/** M3 Expressive wavy progress indicator with the classic determinate draw-in. */
+export function WavyProgress({ value, label }: { value: number; label?: string }) {
+  const clamped = Math.min(100, Math.max(0, value))
+  return (
+    <div
+      className="wavy-progress"
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(clamped)}
+    >
+      <svg viewBox="0 0 100 12" preserveAspectRatio="none" aria-hidden="true">
+        <path className="wavy-progress__track" d={wavyLine} />
+      </svg>
+      <motion.svg
+        viewBox="0 0 100 12"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        initial={{ clipPath: 'inset(0 100% 0 0)' }}
+        animate={{ clipPath: `inset(0 ${100 - clamped}% 0 0)` }}
+        transition={{ duration: 0.9, ease: [0.2, 0, 0, 1] }}
+      >
+        <path className="wavy-progress__fill-path" d={wavyLine} />
+      </motion.svg>
+    </div>
+  )
+}
 
 type ButtonVariant = 'filled' | 'tonal' | 'elevated' | 'outlined' | 'text' | 'danger' | 'danger-quiet'
 type ButtonSize = 'sm' | 'md' | 'lg'
@@ -31,11 +95,36 @@ export function Button({ variant = 'tonal', size = 'md', className = '', childre
     <motion.button
       type="button"
       className={`m3-button m3-button--${variant} m3-button--${size} ${className}`.trim()}
-      whileTap={{ scale: 0.965 }}
+      whileHover={{ y: -1 }}
+      whileTap={{ scale: 0.955 }}
       transition={spring}
       {...props}
     >
       {children}
+    </motion.button>
+  )
+}
+
+type FabProps = {
+  label: string
+  onClick?: () => void
+  icon?: string
+  className?: string
+}
+
+/** M3 Extended FAB with tonal elevation and a spring press. */
+export function ExtendedFab({ label, onClick, icon = 'add', className = '' }: FabProps) {
+  return (
+    <motion.button
+      type="button"
+      className={`m3-extended-fab ${className}`.trim()}
+      onClick={onClick}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.955 }}
+      transition={springBouncy}
+    >
+      <Icon name={icon} size={24} />
+      <span>{label}</span>
     </motion.button>
   )
 }
@@ -65,7 +154,7 @@ export function IconButton({ label, size = 'md', selected, className = '', child
 
 export function BrandMark({ size = 30 }: { size?: number }) {
   return (
-    <span className="brand-mark" style={{ width: size, height: size }} aria-hidden="true">
+    <span className="brand-mark shape-squircle" style={{ width: size, height: size }} aria-hidden="true">
       <svg viewBox="0 0 100 100" focusable="false">
         <path
           fill="currentColor"
@@ -82,6 +171,7 @@ type SegmentedOption<T extends string> = {
   label: string
   icon?: ReactNode
   ariaLabel?: string
+  badge?: ReactNode
 }
 
 type SegmentedProps<T extends string> = {
@@ -90,6 +180,7 @@ type SegmentedProps<T extends string> = {
   onChange: (value: T) => void
   ariaLabel: string
   layoutId?: string
+  variant?: 'pill' | 'connected'
   className?: string
 }
 
@@ -99,12 +190,17 @@ export function Segmented<T extends string>({
   onChange,
   ariaLabel,
   layoutId,
+  variant = 'pill',
   className = '',
 }: SegmentedProps<T>) {
   const generatedId = useId()
   const indicatorId = layoutId ?? `segmented-${generatedId}`
   return (
-    <div className={`m3-segmented ${className}`.trim()} role="radiogroup" aria-label={ariaLabel}>
+    <div
+      className={`m3-segmented m3-segmented--${variant} ${className}`.trim()}
+      role="radiogroup"
+      aria-label={ariaLabel}
+    >
       {options.map(option => {
         const selected = option.value === value
         return (
@@ -127,6 +223,9 @@ export function Segmented<T extends string>({
             <span className="m3-segmented__content">
               {option.icon}
               <span className={option.icon ? 'm3-segmented__label' : undefined}>{option.label}</span>
+              {option.badge !== undefined && (
+                <span className="m3-segmented__badge">{option.badge}</span>
+              )}
             </span>
           </button>
         )
@@ -239,7 +338,7 @@ export function ThemedSelect({ value, options, onChange, labels = {}, ariaLabel,
                 }}
               >
                 <span>{labels[option] ?? option}</span>
-                {selected && <Check size={17} />}
+                {selected && <Check size={18} filled />}
               </button>
             )
           })}
@@ -261,7 +360,7 @@ export function ThemedSelect({ value, options, onChange, labels = {}, ariaLabel,
         onClick={() => setOpen(previous => !previous)}
       >
         <span className="themed-select__value">{labels[value] ?? value}</span>
-        <ChevronDown size={16} className={open ? 'chevron open' : 'chevron'} />
+        <ChevronDown size={18} className={open ? 'chevron open' : 'chevron'} />
       </button>
       {typeof document !== 'undefined' && createPortal(menu, document.body)}
     </div>
@@ -278,5 +377,3 @@ export function IconOnlyButton({ label, className = '', children, ...props }: Ch
     </button>
   )
 }
-
-export type AccentSwatchStyle = CSSProperties & { '--swatch-color': string }

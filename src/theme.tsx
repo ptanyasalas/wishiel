@@ -8,14 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import {
-  Hct,
-  MaterialDynamicColors,
-  SchemeTonalSpot,
-  argbFromHex,
-  hexFromArgb,
-  type DynamicColor,
-} from '@material/material-color-utilities'
+import { Hct, TonalPalette, argbFromHex, hexFromArgb } from '@material/material-color-utilities'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ResolvedMode = 'light' | 'dark'
@@ -23,19 +16,28 @@ export type ResolvedMode = 'light' | 'dark'
 export type AccentPreset = { id: string; name: string; color: string }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { id: 'coral', name: 'Coral', color: '#C76B45' },
-  { id: 'lavender', name: 'Lavender', color: '#7C5CBF' },
-  { id: 'sage', name: 'Sage', color: '#527A5C' },
-  { id: 'ocean', name: 'Ocean', color: '#2F6D8C' },
-  { id: 'rose', name: 'Rose', color: '#B34B72' },
-  { id: 'amber', name: 'Amber', color: '#A9771B' },
-  { id: 'teal', name: 'Teal', color: '#187A74' },
+  { id: 'blue', name: 'Blue', color: '#3B63D6' },
+  { id: 'violet', name: 'Violet', color: '#7A4FD0' },
+  { id: 'emerald', name: 'Emerald', color: '#0E7C5A' },
+  { id: 'coral', name: 'Coral', color: '#D95F3D' },
+  { id: 'amber', name: 'Amber', color: '#B67A0A' },
+  { id: 'rose', name: 'Rose', color: '#C13F6E' },
+  { id: 'teal', name: 'Teal', color: '#0F7A88' },
   { id: 'graphite', name: 'Graphite', color: '#4C5568' },
 ]
 
 const DEFAULT_ACCENT = ACCENT_PRESETS[0].color
 const ACCENT_KEY = 'wishiel.accent'
 const MODE_KEY = 'wishiel.theme-mode'
+
+/**
+ * Surfaces use a cool, almost-neutral ramp instead of being tinted by the
+ * accent. Warm accents (coral, amber) used to turn every panel brown in dark
+ * mode; keeping neutrals still lets the accent stay saturated and clean.
+ */
+const NEUTRAL_HUE = 258
+const NEUTRAL_CHROMA = 2
+const NEUTRAL_VARIANT_CHROMA = 6
 
 type ThemeContextValue = {
   accent: string
@@ -50,54 +52,19 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-const colors = new MaterialDynamicColors()
+export type SchemePalettes = {
+  primary: TonalPalette
+  secondary: TonalPalette
+  tertiary: TonalPalette
+  neutral: TonalPalette
+  neutralVariant: TonalPalette
+  error: TonalPalette
+}
 
-/** M3 color roles exposed as `--md-sys-color-*` custom properties. */
-const COLOR_ROLES: Array<[string, DynamicColor]> = [
-  ['primary', colors.primary()],
-  ['on-primary', colors.onPrimary()],
-  ['primary-container', colors.primaryContainer()],
-  ['on-primary-container', colors.onPrimaryContainer()],
-  ['primary-fixed', colors.primaryFixed()],
-  ['primary-fixed-dim', colors.primaryFixedDim()],
-  ['on-primary-fixed', colors.onPrimaryFixed()],
-  ['on-primary-fixed-variant', colors.onPrimaryFixedVariant()],
-  ['secondary', colors.secondary()],
-  ['on-secondary', colors.onSecondary()],
-  ['secondary-container', colors.secondaryContainer()],
-  ['on-secondary-container', colors.onSecondaryContainer()],
-  ['tertiary', colors.tertiary()],
-  ['on-tertiary', colors.onTertiary()],
-  ['tertiary-container', colors.tertiaryContainer()],
-  ['on-tertiary-container', colors.onTertiaryContainer()],
-  ['error', colors.error()],
-  ['on-error', colors.onError()],
-  ['error-container', colors.errorContainer()],
-  ['on-error-container', colors.onErrorContainer()],
-  ['background', colors.background()],
-  ['on-background', colors.onBackground()],
-  ['surface', colors.surface()],
-  ['on-surface', colors.onSurface()],
-  ['surface-variant', colors.surfaceVariant()],
-  ['on-surface-variant', colors.onSurfaceVariant()],
-  ['surface-dim', colors.surfaceDim()],
-  ['surface-bright', colors.surfaceBright()],
-  ['surface-container-lowest', colors.surfaceContainerLowest()],
-  ['surface-container-low', colors.surfaceContainerLow()],
-  ['surface-container', colors.surfaceContainer()],
-  ['surface-container-high', colors.surfaceContainerHigh()],
-  ['surface-container-highest', colors.surfaceContainerHighest()],
-  ['inverse-surface', colors.inverseSurface()],
-  ['inverse-on-surface', colors.inverseOnSurface()],
-  ['inverse-primary', colors.inversePrimary()],
-  ['outline', colors.outline()],
-  ['outline-variant', colors.outlineVariant()],
-  ['shadow', colors.shadow()],
-  ['scrim', colors.scrim()],
-  ['surface-tint', colors.surfaceTint()],
-]
-
-const TONES = [0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 99, 100] as const
+export type BuiltScheme = {
+  roles: Record<string, string>
+  palettes: SchemePalettes
+}
 
 function normalizeHex(value: string): string {
   const raw = value.trim().replace(/^#/, '')
@@ -110,6 +77,156 @@ function normalizeHex(value: string): string {
   }
   if (/^[0-9a-fA-F]{6}$/.test(raw)) return `#${raw.toUpperCase()}`
   return DEFAULT_ACCENT
+}
+
+function primaryPalette(accent: string): TonalPalette {
+  const source = Hct.fromInt(argbFromHex(normalizeHex(accent)))
+  // Keep every accent generously saturated, but let deliberately grey seeds
+  // (Graphite) stay grey instead of being pushed into a different hue.
+  const chroma =
+    source.chroma < 20
+      ? Math.max(6, source.chroma)
+      : Math.min(72, Math.max(48, source.chroma))
+  return TonalPalette.fromHueAndChroma(source.hue, chroma)
+}
+
+function buildPalettes(accent: string): SchemePalettes {
+  const source = Hct.fromInt(argbFromHex(normalizeHex(accent)))
+  const primary = primaryPalette(accent)
+  const secondaryChroma =
+    source.chroma < 20 ? Math.max(4, source.chroma * 0.6) : Math.max(18, primary.chroma * 0.36)
+  return {
+    primary,
+    secondary: TonalPalette.fromHueAndChroma(source.hue, secondaryChroma),
+    // Tertiary stays on the accent hue on purpose: no off-hue greens or
+    // oranges leaking into an otherwise monochromatic palette.
+    tertiary: TonalPalette.fromHueAndChroma(source.hue, Math.max(10, primary.chroma * 0.6)),
+    neutral: TonalPalette.fromHueAndChroma(NEUTRAL_HUE, NEUTRAL_CHROMA),
+    neutralVariant: TonalPalette.fromHueAndChroma(NEUTRAL_HUE, NEUTRAL_VARIANT_CHROMA),
+    error: TonalPalette.fromHueAndChroma(25, 84),
+  }
+}
+
+function tone(palette: TonalPalette, value: number): string {
+  return hexFromArgb(palette.tone(value))
+}
+
+/**
+ * Builds a complete M3 role set from one accent.
+ *
+ * `primary`, `primary-container`, `secondary`, and `tertiary` all share the
+ * seed hue and only differ in tone/chroma, which is what keeps a picked accent
+ * reading as one clean colour family instead of a mixed palette.
+ */
+export function buildScheme(accent: string, dark: boolean): BuiltScheme {
+  const p = buildPalettes(accent)
+  const roles: Record<string, string> = dark
+    ? {
+        primary: tone(p.primary, 80),
+        'on-primary': tone(p.primary, 20),
+        'primary-container': tone(p.primary, 30),
+        'on-primary-container': tone(p.primary, 90),
+        'primary-fixed': tone(p.primary, 90),
+        'primary-fixed-dim': tone(p.primary, 80),
+        'on-primary-fixed': tone(p.primary, 10),
+        'on-primary-fixed-variant': tone(p.primary, 30),
+        secondary: tone(p.secondary, 80),
+        'on-secondary': tone(p.secondary, 20),
+        'secondary-container': tone(p.secondary, 30),
+        'on-secondary-container': tone(p.secondary, 90),
+        'secondary-fixed': tone(p.secondary, 90),
+        'secondary-fixed-dim': tone(p.secondary, 80),
+        'on-secondary-fixed': tone(p.secondary, 10),
+        'on-secondary-fixed-variant': tone(p.secondary, 30),
+        tertiary: tone(p.tertiary, 80),
+        'on-tertiary': tone(p.tertiary, 20),
+        'tertiary-container': tone(p.tertiary, 30),
+        'on-tertiary-container': tone(p.tertiary, 90),
+        error: tone(p.error, 80),
+        'on-error': tone(p.error, 20),
+        'error-container': tone(p.error, 30),
+        'on-error-container': tone(p.error, 90),
+        background: tone(p.neutral, 6),
+        'on-background': tone(p.neutral, 90),
+        surface: tone(p.neutral, 6),
+        'on-surface': tone(p.neutral, 90),
+        'surface-variant': tone(p.neutralVariant, 30),
+        'on-surface-variant': tone(p.neutralVariant, 80),
+        'surface-dim': tone(p.neutral, 6),
+        'surface-bright': tone(p.neutral, 24),
+        'surface-container-lowest': tone(p.neutral, 4),
+        'surface-container-low': tone(p.neutral, 10),
+        'surface-container': tone(p.neutral, 12),
+        'surface-container-high': tone(p.neutral, 17),
+        'surface-container-highest': tone(p.neutral, 22),
+        'inverse-surface': tone(p.neutral, 90),
+        'inverse-on-surface': tone(p.neutral, 20),
+        'inverse-primary': tone(p.primary, 40),
+        outline: tone(p.neutralVariant, 60),
+        'outline-variant': tone(p.neutralVariant, 30),
+        shadow: '#000000',
+        scrim: '#000000',
+        'surface-tint': tone(p.primary, 80),
+      }
+    : {
+        primary: tone(p.primary, 40),
+        'on-primary': tone(p.primary, 100),
+        'primary-container': tone(p.primary, 90),
+        'on-primary-container': tone(p.primary, 10),
+        'primary-fixed': tone(p.primary, 90),
+        'primary-fixed-dim': tone(p.primary, 80),
+        'on-primary-fixed': tone(p.primary, 10),
+        'on-primary-fixed-variant': tone(p.primary, 30),
+        secondary: tone(p.secondary, 40),
+        'on-secondary': tone(p.secondary, 100),
+        'secondary-container': tone(p.secondary, 90),
+        'on-secondary-container': tone(p.secondary, 10),
+        'secondary-fixed': tone(p.secondary, 90),
+        'secondary-fixed-dim': tone(p.secondary, 80),
+        'on-secondary-fixed': tone(p.secondary, 10),
+        'on-secondary-fixed-variant': tone(p.secondary, 30),
+        tertiary: tone(p.tertiary, 30),
+        'on-tertiary': tone(p.tertiary, 100),
+        'tertiary-container': tone(p.tertiary, 85),
+        'on-tertiary-container': tone(p.tertiary, 10),
+        error: tone(p.error, 40),
+        'on-error': tone(p.error, 100),
+        'error-container': tone(p.error, 90),
+        'on-error-container': tone(p.error, 10),
+        background: tone(p.neutral, 99),
+        'on-background': tone(p.neutral, 10),
+        surface: tone(p.neutral, 98),
+        'on-surface': tone(p.neutral, 10),
+        'surface-variant': tone(p.neutralVariant, 90),
+        'on-surface-variant': tone(p.neutralVariant, 30),
+        'surface-dim': tone(p.neutral, 87),
+        'surface-bright': tone(p.neutral, 98),
+        'surface-container-lowest': tone(p.neutral, 100),
+        'surface-container-low': tone(p.neutral, 96),
+        'surface-container': tone(p.neutral, 94),
+        'surface-container-high': tone(p.neutral, 92),
+        'surface-container-highest': tone(p.neutral, 90),
+        'inverse-surface': tone(p.neutral, 20),
+        'inverse-on-surface': tone(p.neutral, 95),
+        'inverse-primary': tone(p.primary, 80),
+        outline: tone(p.neutralVariant, 50),
+        'outline-variant': tone(p.neutralVariant, 82),
+        shadow: '#000000',
+        scrim: '#000000',
+        'surface-tint': tone(p.primary, 40),
+      }
+
+  return { roles, palettes: p }
+}
+
+/** Three preview tones (light, vivid, deep) with an identical hue. */
+export function accentPreview(accent: string): { light: string; main: string; deep: string } {
+  const palette = primaryPalette(accent)
+  return {
+    light: tone(palette, 82),
+    main: tone(palette, 52),
+    deep: tone(palette, 28),
+  }
 }
 
 function readStoredAccent(): string {
@@ -134,46 +251,34 @@ function prefersDark(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches
 }
 
-/**
- * Generates a complete M3 tonal scheme for one accent and one brightness.
- *
- * `SchemeTonalSpot` keeps the primary ramp on the accent's own hue, so the
- * colour people pick is the colour they see. (`SchemeExpressive` rotates the
- * primary hue by 240°, which made a coral accent render as lavender.)
- */
-export function buildScheme(accent: string, dark: boolean) {
-  const source = Hct.fromInt(argbFromHex(normalizeHex(accent)))
-  return new SchemeTonalSpot(source, dark, 0)
-}
-
 function applyTheme(accent: string, dark: boolean) {
   const root = document.documentElement
   const scheme = buildScheme(accent, dark)
   const style = root.style
 
-  for (const [role, color] of COLOR_ROLES) {
-    style.setProperty(`--md-sys-color-${role}`, hexFromArgb(color.getArgb(scheme)))
+  for (const [role, value] of Object.entries(scheme.roles)) {
+    style.setProperty(`--md-sys-color-${role}`, value)
   }
 
-  const palettes: Array<[string, typeof scheme.primaryPalette]> = [
-    ['primary', scheme.primaryPalette],
-    ['secondary', scheme.secondaryPalette],
-    ['tertiary', scheme.tertiaryPalette],
-    ['neutral', scheme.neutralPalette],
-    ['neutral-variant', scheme.neutralVariantPalette],
-    ['error', scheme.errorPalette],
+  const palettes: Array<[string, TonalPalette]> = [
+    ['primary', scheme.palettes.primary],
+    ['secondary', scheme.palettes.secondary],
+    ['tertiary', scheme.palettes.tertiary],
+    ['neutral', scheme.palettes.neutral],
+    ['neutral-variant', scheme.palettes.neutralVariant],
+    ['error', scheme.palettes.error],
   ]
+  const tones = [0, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 99, 100]
   for (const [name, palette] of palettes) {
-    for (const tone of TONES) {
-      style.setProperty(`--md-ref-palette-${name}-${tone}`, hexFromArgb(palette.tone(tone)))
+    for (const value of tones) {
+      style.setProperty(`--md-ref-palette-${name}-${value}`, tone(palette, value))
     }
   }
 
-  const surface = hexFromArgb(scheme.surface)
   root.dataset.theme = dark ? 'dark' : 'light'
   root.style.colorScheme = dark ? 'dark' : 'light'
   style.setProperty('--wishiel-accent-seed', normalizeHex(accent))
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', surface)
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', scheme.roles.surface)
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {

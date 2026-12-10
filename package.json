@@ -9,10 +9,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/google-sans-flex": "^5.3.5",
     "@material/material-color-utilities": "^0.4.0",
     "@vitejs/plugin-react": "latest",
     "fflate": "latest",
-    "lucide-react": "latest",
+    "material-symbols": "^0.50.0",
     "motion": "^15.0.2",
     "react": "latest",
     "react-dom": "latest",

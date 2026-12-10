@@ -8,8 +8,10 @@ import {
   CircleHelp,
   Clock3,
   Download,
+  DynamicIcon,
   ExternalLink,
   Heart,
+  Icon,
   ImagePlus,
   LayoutGrid,
   List,
@@ -21,15 +23,15 @@ import {
   Plus,
   RotateCcw,
   Search,
-  Settings,
-  SlidersHorizontal,
   Sparkles,
   Sun,
   Trash2,
   Upload,
   X,
-} from 'lucide-react'
-import { DynamicIcon, iconNames, type IconName } from 'lucide-react/dynamic'
+  iconNames,
+  resolveSymbol,
+  type IconName,
+} from './icons'
 import {
   AppData,
   Achievement,
@@ -43,53 +45,69 @@ import {
 } from './model'
 import { loadData, saveData } from './db'
 import { downloadBackup, importZip } from './backup'
-import { ACCENT_PRESETS, ThemeProvider, useTheme, type AccentPreset, type ThemeMode } from './theme'
+import { ACCENT_PRESETS, ThemeProvider, accentPreview, useTheme, type AccentPreset, type ThemeMode } from './theme'
 import {
   BrandMark,
   Button,
+  ExtendedFab,
   IconButton,
   Segmented,
+  ShapeDefs,
   ThemedSelect,
+  WavyProgress,
   spring,
   springBouncy,
   springSoft,
-  type AccentSwatchStyle,
 } from './ui'
 
 type Page = 'Wishlist' | 'History' | 'Statistics' | 'Achievements' | 'Settings'
 type ViewMode = 'cards' | 'list'
 
-const nav = [
-  { name: 'Wishlist' as Page, icon: Heart },
-  { name: 'History' as Page, icon: Archive },
-  { name: 'Statistics' as Page, icon: SlidersHorizontal },
-  { name: 'Achievements' as Page, icon: Award },
-  { name: 'Settings' as Page, icon: Settings },
+const nav: Array<{ name: Page; symbol: string; short?: string }> = [
+  { name: 'Wishlist', symbol: 'favorite' },
+  { name: 'History', symbol: 'history' },
+  { name: 'Statistics', symbol: 'monitoring' },
+  { name: 'Achievements', symbol: 'workspace_premium', short: 'Awards' },
+  { name: 'Settings', symbol: 'settings' },
 ]
 
 const popularCoverIcons: IconName[] = [
-  'heart',
+  'favorite',
   'star',
-  'sparkles',
-  'book-open',
+  'auto_awesome',
+  'menu_book',
   'headphones',
-  'gamepad-2',
-  'camera',
-  'coffee',
-  'laptop',
-  'music',
-  'plane',
-  'gift',
-  'flower-2',
-  'bike',
-  'ticket',
+  'sports_esports',
+  'photo_camera',
+  'local_cafe',
+  'laptop_mac',
+  'music_note',
+  'flight',
+  'card_giftcard',
+  'local_florist',
+  'pedal_bike',
+  'confirmation_number',
   'watch',
 ]
 const legacyCoverIcons: Record<string, IconName> = {
-  book: 'book-open',
-  game: 'gamepad-2',
-  travel: 'plane',
-  flower: 'flower-2',
+  heart: 'favorite',
+  star: 'star',
+  sparkles: 'auto_awesome',
+  'book-open': 'menu_book',
+  book: 'menu_book',
+  game: 'sports_esports',
+  'gamepad-2': 'sports_esports',
+  travel: 'flight',
+  plane: 'flight',
+  flower: 'local_florist',
+  'flower-2': 'local_florist',
+  camera: 'photo_camera',
+  coffee: 'local_cafe',
+  laptop: 'laptop_mac',
+  music: 'music_note',
+  gift: 'card_giftcard',
+  bike: 'pedal_bike',
+  ticket: 'confirmation_number',
 }
 const milestones = [7, 30, 180, 365] as const
 const themeOptions: Array<{ value: ThemeMode; label: string; icon: ReactNode }> = [
@@ -103,13 +121,12 @@ const viewOptions: Array<{ value: ViewMode; label: string; icon: ReactNode }> = 
 ]
 
 function normalizeCoverIcon(name?: string): IconName {
-  const slug = legacyCoverIcons[name || ''] || name || 'heart'
-  return iconNames.includes(slug as IconName) ? (slug as IconName) : 'heart'
+  return resolveSymbol(legacyCoverIcons[name || ''] || name)
 }
 
 function iconLabel(name: string) {
   return name
-    .split('-')
+    .split(/[-_]/)
     .map(part => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ')
 }
@@ -351,6 +368,7 @@ function AppShell() {
 
   return (
     <div className="app-shell">
+      <ShapeDefs />
       <Sidebar
         page={page}
         collapsed={collapsed}
@@ -360,7 +378,7 @@ function AppShell() {
       />
 
       <main className="main">
-        <Topbar page={page} onNavigate={navigate} />
+        <Topbar page={page} />
         <div className="page-content">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -497,12 +515,13 @@ function Sidebar({
       <nav aria-label="Main navigation">
         {nav
           .filter(({ name }) => name !== 'Settings')
-          .map(({ name, icon: Icon }) => (
+          .map(({ name, symbol, short }) => (
             <NavButton
               key={name}
               active={page === name}
               label={name}
-              icon={<Icon size={21} />}
+              shortLabel={short}
+              symbol={symbol}
               count={name === 'Wishlist' ? activeCount : undefined}
               collapsed={collapsed}
               onClick={() => onNavigate(name)}
@@ -514,17 +533,11 @@ function Sidebar({
         <NavButton
           active={page === 'Settings'}
           label="Settings"
-          icon={<Settings size={21} />}
+          symbol="settings"
           collapsed={collapsed}
           className="bottom-settings"
           onClick={() => onNavigate('Settings')}
         />
-        {!collapsed && (
-          <div className="side-note">
-            <span className="note-dot" />
-            <span>Your wishes stay on this device</span>
-          </div>
-        )}
         <button
           type="button"
           className="collapse-button"
@@ -542,7 +555,8 @@ function Sidebar({
 function NavButton({
   active,
   label,
-  icon,
+  shortLabel,
+  symbol,
   count,
   collapsed,
   className = '',
@@ -550,7 +564,8 @@ function NavButton({
 }: {
   active: boolean
   label: string
-  icon: ReactNode
+  shortLabel?: string
+  symbol: string
   count?: number
   collapsed: boolean
   className?: string
@@ -573,14 +588,19 @@ function NavButton({
           transition={spring}
         />
       )}
-      <span className="nav-icon">{icon}</span>
-      <span className="nav-label">{label}</span>
+      <span className="nav-icon">
+        <Icon name={symbol} size={22} filled={active} />
+      </span>
+      <span className="nav-label">
+        <span className={shortLabel ? 'nav-label__full' : undefined}>{label}</span>
+        {shortLabel && <span className="nav-label__short">{shortLabel}</span>}
+      </span>
       {count !== undefined && <span className="nav-count">{count}</span>}
     </motion.button>
   )
 }
 
-function Topbar({ page, onNavigate }: { page: Page; onNavigate: (page: Page) => void }) {
+function Topbar({ page }: { page: Page }) {
   const { resolvedMode, toggleMode } = useTheme()
   return (
     <header className="topbar">
@@ -590,46 +610,22 @@ function Topbar({ page, onNavigate }: { page: Page; onNavigate: (page: Page) => 
         <b>{page}</b>
       </div>
       <div className="top-actions">
-        <span className="private-pill">
-          <span />
-          Local only
-        </span>
         <IconButton
           label={resolvedMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
           onClick={toggleMode}
         >
           {resolvedMode === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
         </IconButton>
-        <IconButton label="Change accent color" onClick={() => onNavigate('Settings')}>
-          <span className="accent-dot" />
-        </IconButton>
-        <div className="avatar" aria-hidden="true">
-          W
-        </div>
       </div>
     </header>
   )
 }
 
-function PageHeading({
-  title,
-  subtitle,
-  accent,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  accent?: string
-  children?: ReactNode
-}) {
+function PageHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="page-heading">
       <div className="page-heading__text">
-        <h1>
-          {title}
-          {accent && <span className="heading-accent">{accent}</span>}
-        </h1>
-        {subtitle && <p className="subheading">{subtitle}</p>}
+        <h1>{title}</h1>
       </div>
       {children && <div className="page-heading__actions">{children}</div>}
     </div>
@@ -665,13 +661,8 @@ function WishlistPage({
     <>
       <PageHeading
         title="Wishlist"
-        accent="."
-        subtitle="A quiet place to keep the things you are waiting for."
       >
-        <Button variant="filled" onClick={onAdd}>
-          <Plus size={18} />
-          <span className="button-label">Add a wish</span>
-        </Button>
+        <ExtendedFab label="Add a wish" onClick={onAdd} />
       </PageHeading>
 
       <div className="toolbar">
@@ -692,12 +683,17 @@ function WishlistPage({
 
         <div className="toolbar-right">
           <div className="category-filter">
-            <SlidersHorizontal size={17} />
-            <ThemedSelect
+            <Segmented
               ariaLabel="Filter by category"
               value={filter}
-              options={['All', ...categories]}
+              options={['All', ...categories].map(category => ({
+                value: category,
+                label: category,
+              }))}
               onChange={onFilter}
+              layoutId="category-segmented"
+              variant="connected"
+              className="filter-segmented"
             />
           </div>
           <Segmented
@@ -706,6 +702,7 @@ function WishlistPage({
             options={viewOptions}
             onChange={onView}
             layoutId="view-segmented"
+            variant="connected"
             className="view-segmented"
           />
         </div>
@@ -723,7 +720,7 @@ function WishlistPage({
             <span className="spark spark-two">✦</span>
           </div>
           <div className="empty-copy">
-            <h2>Your list starts here.</h2>
+            <h2>Your list starts here</h2>
             <p>Save the things you are looking forward to, at your own pace.</p>
           </div>
           <Button variant="filled" onClick={onAdd}>
@@ -850,26 +847,22 @@ function HistoryPage({
     <>
       <PageHeading
         title="History"
-        accent="."
-        subtitle="Wishes you achieved or chose to let go, kept with care."
       />
 
       <div className="toolbar">
-        <div className="history-tabs" role="tablist" aria-label="History filters">
-          {tabs.map(tab => (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={filter === tab.value}
-              className={filter === tab.value ? 'active' : ''}
-              onClick={() => onFilter(tab.value)}
-            >
-              {tab.label}
-              <span>{tab.count}</span>
-            </button>
-          ))}
-        </div>
+        <Segmented
+          ariaLabel="History filters"
+          value={filter}
+          options={tabs.map(tab => ({
+            value: tab.value,
+            label: tab.label,
+            badge: tab.count,
+          }))}
+          onChange={onFilter}
+          layoutId="history-segmented"
+          variant="connected"
+          className="history-tabs"
+        />
         <div className="search-box">
           <Search size={19} />
           <input
@@ -884,13 +877,13 @@ function HistoryPage({
       {history.length === 0 ? (
         <EmptySimple
           icon={<Archive />}
-          title="Nothing in history yet."
+          title="Nothing in history yet"
           text="Wishes you achieve or let go of will find a home here."
         />
       ) : wishes.length === 0 ? (
         <EmptySimple
           icon={<Search />}
-          title="No matches found."
+          title="No matches found"
           text="Try another search or status filter."
         />
       ) : (
@@ -921,7 +914,7 @@ function HistoryPage({
               </div>
               <div className={`status-pill ${wish.status}`}>
                 {wish.status === 'achieved' ? <Check size={14} /> : <X size={14} />}
-                {wish.status}
+                {wish.status === 'achieved' ? 'Achieved' : 'Discarded'}
               </div>
               <div className="history-meta">
                 <span>Waited</span>
@@ -952,8 +945,6 @@ function StatisticsPage({ wishes }: { wishes: Wish[] }) {
     <>
       <PageHeading
         title="Statistics"
-        accent="."
-        subtitle="A gentle look at the time you have spent waiting."
       />
       <div className="stat-grid">
         <div className="stat-card">
@@ -963,9 +954,10 @@ function StatisticsPage({ wishes }: { wishes: Wish[] }) {
           </div>
           <div className="stat-number">{active.length}</div>
           <div className="stat-foot">Currently on your list</div>
-          <div className="stat-rule">
-            <span style={{ width: active.length ? '42%' : '5%' }} />
-          </div>
+          <WavyProgress
+            value={active.length ? 42 : 5}
+            label={`${active.length} active wishes`}
+          />
         </div>
         <div className="stat-card">
           <div className="stat-top">
@@ -974,9 +966,10 @@ function StatisticsPage({ wishes }: { wishes: Wish[] }) {
           </div>
           <div className="stat-number">{durationLabel(record)}</div>
           <div className="stat-foot">The longest you’ve waited for a wish</div>
-          <div className="stat-rule">
-            <span style={{ width: record ? `${Math.min(100, (record / 365) * 100)}%` : '5%' }} />
-          </div>
+          <WavyProgress
+            value={record ? Math.min(100, (record / 365) * 100) : 5}
+            label={`${durationLabel(record)} personal waiting record`}
+          />
         </div>
         <div className="stat-card">
           <div className="stat-top">
@@ -985,9 +978,10 @@ function StatisticsPage({ wishes }: { wishes: Wish[] }) {
           </div>
           <div className="stat-number">{discarded.length}</div>
           <div className="stat-foot">Things you chose to let go</div>
-          <div className="stat-rule">
-            <span style={{ width: discarded.length ? '28%' : '5%' }} />
-          </div>
+          <WavyProgress
+            value={discarded.length ? 28 : 5}
+            label={`${discarded.length} discarded wishes`}
+          />
         </div>
       </div>
     </>
@@ -1007,8 +1001,6 @@ function AchievementsPage({
     <>
       <PageHeading
         title="Achievements"
-        accent="."
-        subtitle="Small rewards for the patience you practice."
       >
         <span className="achievement-count">
           <Award size={18} />
@@ -1113,8 +1105,6 @@ function SettingsPage({
     <>
       <PageHeading
         title="Settings"
-        accent="."
-        subtitle="Make Wishiel feel like your own space."
       />
 
       <div className="settings-layout">
@@ -1146,25 +1136,36 @@ function SettingsPage({
                   <span>Generates a full M3 tonal palette for light and dark.</span>
                 </div>
                 <span className="accent-preview" aria-hidden="true">
-                  <i className="accent-preview__primary" />
-                  <i className="accent-preview__container" />
-                  <i className="accent-preview__tertiary" />
+                  {(() => {
+                    const preview = accentPreview(accent)
+                    return (
+                      <>
+                        <i style={{ background: preview.light }} />
+                        <i style={{ background: preview.main }} />
+                        <i style={{ background: preview.deep }} />
+                      </>
+                    )
+                  })()}
                 </span>
               </div>
 
               <div className="accent-grid" role="group" aria-label="Accent color presets">
                 {ACCENT_PRESETS.map((preset: AccentPreset) => {
                   const selected = preset.color.toUpperCase() === accent.toUpperCase()
+                  const preview = accentPreview(preset.color)
                   return (
                     <button
                       key={preset.id}
                       type="button"
                       className={`accent-option ${selected ? 'selected' : ''}`}
-                      style={{ '--swatch-color': preset.color } as AccentSwatchStyle}
                       aria-pressed={selected}
                       onClick={() => setAccent(preset.color)}
                     >
-                      <span className="accent-swatch" />
+                      <span className="accent-swatch-stack" aria-hidden="true">
+                        <i style={{ background: preview.deep }} />
+                        <i style={{ background: preview.main }} />
+                        <i style={{ background: preview.light }} />
+                      </span>
                       <span className="accent-option__name">{preset.name}</span>
                       <span className="accent-option__check">{selected && <Check size={15} />}</span>
                     </button>
@@ -1403,9 +1404,11 @@ function WishModal({
   const urlRef = useRef<HTMLInputElement>(null)
 
   const iconResults = useMemo(() => {
-    const normalized = iconSearch.trim().toLowerCase().replace(/[\s-]+/g, '')
+    const normalized = iconSearch.trim().toLowerCase().replace(/[\s_-]+/g, '')
     const matches = normalized
-      ? (iconNames as IconName[]).filter(name => name.replace(/-/g, '').includes(normalized))
+      ? (iconNames as IconName[]).filter(name =>
+          name.replace(/[_]/g, '').includes(normalized),
+        )
       : popularCoverIcons
     return { total: matches.length, names: matches.slice(0, 48) }
   }, [iconSearch])
@@ -1488,7 +1491,6 @@ function WishModal({
             </div>
             <h2 id="modal-title" className="modal-title">
               {wish.id ? 'Edit your wish' : 'Add a wish'}
-              <span>.</span>
             </h2>
             <p className="modal-description">
               {wish.id
@@ -1653,8 +1655,8 @@ function WishModal({
                       <label className="cover-icon-search">
                         <Search size={17} />
                         <input
-                          aria-label="Search Lucide icons"
-                          placeholder="Search all Lucide icons"
+                          aria-label="Search Material Symbols"
+                          placeholder="Search all Material Symbols"
                           value={iconSearch}
                           onChange={event => setIconSearch(event.target.value)}
                         />
@@ -1834,7 +1836,6 @@ function WishModal({
                 </span>
                 <h2 id="modal-title" className="modal-title detail-title">
                   {wish.name}
-                  <span>.</span>
                 </h2>
               </div>
               <Button variant="tonal" size="sm" onClick={onEdit}>
