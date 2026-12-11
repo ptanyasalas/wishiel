@@ -57,6 +57,7 @@ html {
   background: var(--md-sys-color-surface);
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -153,6 +154,14 @@ svg {
 :focus-visible {
   outline: 3px solid var(--md-sys-color-primary);
   outline-offset: 2px;
+}
+
+/* Touch devices keep the focus ring for keyboard users only: a tap must not
+   leave a blue outline behind on the button that was pressed. */
+@media (hover: none) and (pointer: coarse) {
+  :focus-visible {
+    outline: none;
+  }
 }
 
 ::selection {
@@ -2713,10 +2722,12 @@ svg {
 .cover-preview {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   color: var(--md-sys-color-on-surface-variant);
   font-size: 12px;
   font-weight: 600;
+  text-align: center;
 }
 
 .cover-preview .wish-icon-cover {
@@ -2820,36 +2831,49 @@ svg {
 
 .cover-color-field {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: center;
+  gap: 10px;
   color: var(--md-sys-color-on-surface);
   font-size: 13px;
   font-weight: 650;
+  text-align: center;
 }
 
 .cover-color-field > div {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 10px;
 }
 
 .cover-color-field input[type='color'] {
-  width: 34px;
-  height: 34px;
+  width: 48px;
+  height: 48px;
+  min-height: 0;
   padding: 0;
   overflow: hidden;
-  border: 0;
+  border: 2px solid var(--md-sys-color-outline-variant);
   border-radius: 50%;
   background: transparent;
   cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
 }
 
 .cover-color-field input[type='color']::-webkit-color-swatch-wrapper {
   padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
 }
 
 .cover-color-field input[type='color']::-webkit-color-swatch {
+  border: 0;
+  border-radius: 50%;
+}
+
+.cover-color-field input[type='color']::-moz-color-swatch {
   border: 0;
   border-radius: 50%;
 }
@@ -2858,6 +2882,258 @@ svg {
   color: var(--md-sys-color-on-surface-variant);
   font-size: 12px;
   font-weight: 600;
+}
+
+/* Price and date fields share the outlined M3 input surface. */
+
+.price-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 52px;
+  padding: 0 16px;
+  border-radius: 16px;
+  background: var(--md-sys-color-surface-container-highest);
+  transition:
+    background-color var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-emphasized),
+    box-shadow var(--md-sys-motion-duration-short) var(--md-sys-motion-easing-emphasized);
+}
+
+.price-field:focus-within {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.price-field > span {
+  flex: none;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.field .price-field input,
+.field .price-field input:focus {
+  width: 100%;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: 14px;
+  font-weight: 600;
+  outline: 0;
+  box-shadow: none;
+}
+
+.date-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--md-sys-motion-duration-short)
+    var(--md-sys-motion-easing-emphasized);
+}
+
+.date-field > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.date-field.is-empty {
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.date-field:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.date-field:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+/* M3 date picker dialog */
+
+.date-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  overflow: auto;
+  background: color-mix(in srgb, var(--md-sys-color-scrim) 58%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+.date-dialog {
+  width: min(100%, 360px);
+  padding: 20px;
+  border-radius: 28px;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface);
+  box-shadow: var(--wishiel-shadow-2);
+}
+
+.date-dialog__title {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+
+.date-dialog__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+.date-dialog__month {
+  flex: 1 1 auto;
+  color: var(--md-sys-color-on-surface);
+  font-size: 16px;
+  font-weight: 650;
+  text-align: center;
+  text-transform: capitalize;
+}
+
+.date-nav-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+}
+
+.date-nav-button:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.date-nav-button:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.date-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+  margin-bottom: 4px;
+}
+
+.date-weekdays span {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.date-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--md-sys-color-on-surface);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.date-cell:hover {
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.date-cell.is-outside {
+  color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent);
+}
+
+.date-cell.is-today {
+  outline: 1px solid var(--md-sys-color-primary);
+  outline-offset: -1px;
+}
+
+.date-cell.is-selected {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+  font-weight: 700;
+}
+
+.date-cell:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.date-cell:focus-visible {
+  outline: 2px solid var(--md-sys-color-primary);
+  outline-offset: -2px;
+}
+
+.date-dialog__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.date-dialog__actions > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.date-action {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--md-sys-color-primary);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.date-action:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 10%, transparent);
+}
+
+.date-action--filled {
+  background: var(--md-sys-color-primary);
+  color: var(--md-sys-color-on-primary);
+}
+
+.date-action--filled:hover {
+  background: color-mix(in srgb, var(--md-sys-color-primary) 88%, var(--md-sys-color-on-primary));
 }
 
 .field .themed-select,
@@ -2892,7 +3168,7 @@ html[data-theme='dark'] .wish-icon-cover {
 .form-footer {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 14px;
   flex-wrap: wrap;
   margin-top: 10px;
@@ -2968,9 +3244,9 @@ html[data-theme='dark'] .wish-icon-cover {
 .detail-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
+  gap: 10px;
   margin-top: 18px;
-  padding: 6px;
+  padding: 10px;
   overflow: hidden;
   border: 0;
   border-radius: 22px;
@@ -2980,9 +3256,9 @@ html[data-theme='dark'] .wish-icon-cover {
 
 .detail-stats > div {
   display: grid;
-  gap: 4px;
+  gap: 6px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 18px;
   border-radius: 17px;
   background: var(--md-sys-color-surface-container);
 }
@@ -3049,7 +3325,8 @@ html[data-theme='dark'] .wish-icon-cover {
   margin-top: 4px;
 }
 
-.achieve-date label {
+.achieve-date label,
+.achieve-date > div {
   display: grid;
   gap: 5px;
   color: var(--md-sys-color-on-surface-variant);
@@ -3062,6 +3339,14 @@ html[data-theme='dark'] .wish-icon-cover {
   min-height: 42px;
   padding: 0 12px;
   border-radius: 14px;
+}
+
+.achieve-date .date-field {
+  width: 150px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font-size: 13px;
 }
 
 /* ---------------------------------------------------------------------- toast */

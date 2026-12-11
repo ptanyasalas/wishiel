@@ -35,14 +35,22 @@ import {
 import {
   AppData,
   Achievement,
+  CURRENCY_OPTIONS,
+  DATE_FORMAT_OPTIONS,
+  amountValue,
+  currencySymbol,
+  datePattern,
   defaults,
   durationLabel,
-  today,
   daysBetween,
-  dateLabel,
+  formatDate,
+  formatPrice,
   targetLabel,
+  today,
   Wish,
 } from './model'
+import { I18nProvider, LANGUAGE_OPTIONS, createTranslator, useI18n } from './i18n'
+import { DatePicker } from './DatePicker'
 import { loadData, saveData } from './db'
 import { downloadBackup, importZip } from './backup'
 import { ACCENT_PRESETS, ThemeProvider, accentPreview, useTheme, type AccentPreset, type ThemeMode } from './theme'
@@ -131,32 +139,6 @@ function iconLabel(name: string) {
     .join(' ')
 }
 
-const shortDate = (value: string) =>
-  new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' }).format(
-    new Date(value + 'T12:00:00'),
-  )
-
-function formatDateField(iso?: string) {
-  if (!iso) return ''
-  const [year, month, day] = iso.split('-')
-  return `${month}/${day}/${year}`
-}
-
-function parseDateField(value: string): string | undefined {
-  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/)
-  if (!match) return
-  const [, month, day, year] = match
-  const date = new Date(Number(year), Number(month) - 1, Number(day))
-  if (
-    date.getFullYear() !== Number(year) ||
-    date.getMonth() !== Number(month) - 1 ||
-    date.getDate() !== Number(day)
-  ) {
-    return
-  }
-  return `${year}-${month}-${day}`
-}
-
 function App() {
   return (
     <ThemeProvider>
@@ -180,6 +162,8 @@ function AppShell() {
   const [filter, setFilter] = useState('All')
   const toastTimer = useRef<number | undefined>(undefined)
 
+  const t = createTranslator(data.preferences.language)
+
   useEffect(() => {
     loadData().then(loaded => {
       setData(loaded)
@@ -189,7 +173,7 @@ function AppShell() {
 
   useEffect(() => {
     if (!ready) return
-    saveData(data).catch(() => notify('Could not save changes locally.'))
+    saveData(data).catch(() => notify(t('Could not save changes locally.')))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, ready])
 
@@ -285,7 +269,7 @@ function AppShell() {
         : [saved, ...current.wishes],
     }))
     setModal(null)
-    notify(isNew ? 'Added to your wishlist' : 'Wish updated')
+    notify(t(isNew ? 'Added to your wishlist' : 'Wish updated'))
   }
 
   function statusWish(status: 'discarded' | 'achieved', date = today()) {
@@ -297,18 +281,19 @@ function AppShell() {
       ),
     }))
     setModal(null)
-    notify(status === 'achieved' ? 'Marked as achieved' : 'Moved to history')
+    notify(t(status === 'achieved' ? 'Marked as achieved' : 'Moved to history'))
   }
 
   function removeWish(wish: Wish) {
-    if (!window.confirm(`Permanently delete “${wish.name}”? This cannot be undone.`)) return
+    if (!window.confirm(t('Permanently delete “{name}”? This cannot be undone.', { name: wish.name })))
+      return
     setData(current => ({
       ...current,
       wishes: current.wishes.filter(item => item.id !== wish.id),
       achievements: current.achievements.filter(item => item.wishId !== wish.id),
     }))
     setModal(null)
-    notify('Wish permanently deleted')
+    notify(t('Wish permanently deleted'))
   }
 
   function openForm(wish?: Wish) {
@@ -330,23 +315,23 @@ function AppShell() {
 
   async function restore(file: File) {
     try {
-      if (!file.name.toLowerCase().endsWith('.zip')) throw Error('Choose a Wishiel ZIP backup.')
+      if (!file.name.toLowerCase().endsWith('.zip')) throw Error(t('Choose a Wishiel ZIP backup.'))
       const loaded = importZip(new Uint8Array(await file.arrayBuffer()))
-      if (!window.confirm('Replace your current Wishiel data with this backup?')) return
+      if (!window.confirm(t('Replace your current Wishiel data with this backup?'))) return
       setData(loaded)
       setPage('Wishlist')
-      notify('Backup restored successfully')
+      notify(t('Backup restored successfully'))
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Could not read this backup')
+      notify(error instanceof Error ? error.message : t('Could not read this backup'))
     }
   }
 
   function exportData() {
     try {
       downloadBackup(data)
-      notify('Backup downloaded')
+      notify(t('Backup downloaded'))
     } catch {
-      notify('Could not create backup')
+      notify(t('Could not create backup'))
     }
   }
 
@@ -367,121 +352,128 @@ function AppShell() {
   }
 
   return (
-    <div className="app-shell">
-      <ShapeDefs />
-      <Sidebar
-        page={page}
-        collapsed={collapsed}
-        onCollapse={() => setCollapsed(value => !value)}
-        onNavigate={navigate}
-        activeCount={activeWishes.length}
-      />
+    <I18nProvider
+      language={data.preferences.language}
+      dateFormat={data.preferences.dateFormat}
+      currency={data.preferences.currency}
+    >
+      <div className="app-shell">
+        <ShapeDefs />
+        <Sidebar
+          page={page}
+          collapsed={collapsed}
+          onCollapse={() => setCollapsed(value => !value)}
+          onNavigate={navigate}
+          activeCount={activeWishes.length}
+        />
 
-      <main className="main">
-        <Topbar page={page} />
-        <div className="page-content">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={page}
-              className="page-view"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -8 }}
-              transition={springSoft}
-            >
-              {page === 'Wishlist' && (
-                <WishlistPage
-                  activeCount={activeWishes.length}
-                  wishes={filteredWishes}
-                  categories={data.categories}
-                  view={data.preferences.view}
-                  filter={filter}
-                  query={query}
-                  onFilter={setFilter}
-                  onQuery={setQuery}
-                  onView={view =>
-                    setData(current => ({ ...current, preferences: { ...current.preferences, view } }))
-                  }
-                  onAdd={() => openForm()}
-                  onOpen={wish => {
-                    setSelected(wish)
-                    setModal('detail')
-                  }}
-                />
-              )}
-              {page === 'History' && (
-                <HistoryPage
-                  history={historyWishes}
-                  wishes={filteredWishes}
-                  filter={filter}
-                  query={query}
-                  onFilter={setFilter}
-                  onQuery={setQuery}
-                  onOpen={wish => {
-                    setSelected(wish)
-                    setModal('detail')
-                  }}
-                />
-              )}
-              {page === 'Statistics' && <StatisticsPage wishes={data.wishes} />}
-              {page === 'Achievements' && (
-                <AchievementsPage wishes={data.wishes} achievements={data.achievements} />
-              )}
-              {page === 'Settings' && (
-                <SettingsPage
-                  data={data}
-                  setData={setData}
-                  exportData={exportData}
-                  restore={restore}
-                  notify={notify}
-                />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </div>
-        <footer className="footer">
-          <span>
-            Wishiel <span className="footer-dot">·</span> Made for the things you’re waiting for
-          </span>
-          <span>Nothing leaves this device.</span>
-        </footer>
-      </main>
-
-      <AnimatePresence>
-        {modal && selected && (
-          <WishModal
-            key={`${modal}-${selected.id || 'new'}`}
-            wish={selected}
-            mode={modal}
-            categories={data.categories}
-            onClose={() => setModal(null)}
-            onEdit={() => setModal('form')}
-            onSave={patchWish}
-            onStatus={statusWish}
-            onDelete={removeWish}
-          />
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.id}
-            className="toast"
-            role="status"
-            initial={{ opacity: 0, y: 26, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.96 }}
-            transition={spring}
-          >
-            <span className="toast-check">
-              <Check size={15} />
+        <main className="main">
+          <Topbar page={page} />
+          <div className="page-content">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={page}
+                className="page-view"
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={springSoft}
+              >
+                {page === 'Wishlist' && (
+                  <WishlistPage
+                    activeCount={activeWishes.length}
+                    wishes={filteredWishes}
+                    categories={data.categories}
+                    view={data.preferences.view}
+                    filter={filter}
+                    query={query}
+                    onFilter={setFilter}
+                    onQuery={setQuery}
+                    onView={view =>
+                      setData(current => ({ ...current, preferences: { ...current.preferences, view } }))
+                    }
+                    onAdd={() => openForm()}
+                    onOpen={wish => {
+                      setSelected(wish)
+                      setModal('detail')
+                    }}
+                  />
+                )}
+                {page === 'History' && (
+                  <HistoryPage
+                    history={historyWishes}
+                    wishes={filteredWishes}
+                    filter={filter}
+                    query={query}
+                    onFilter={setFilter}
+                    onQuery={setQuery}
+                    onOpen={wish => {
+                      setSelected(wish)
+                      setModal('detail')
+                    }}
+                  />
+                )}
+                {page === 'Statistics' && <StatisticsPage wishes={data.wishes} />}
+                {page === 'Achievements' && (
+                  <AchievementsPage wishes={data.wishes} achievements={data.achievements} />
+                )}
+                {page === 'Settings' && (
+                  <SettingsPage
+                    data={data}
+                    setData={setData}
+                    exportData={exportData}
+                    restore={restore}
+                    notify={notify}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
+          <footer className="footer">
+            <span>
+              Wishiel <span className="footer-dot">·</span>{' '}
+              {t('Made for the things you’re waiting for')}
             </span>
-            {toast.message}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+            <span>{t('Nothing leaves this device.')}</span>
+          </footer>
+        </main>
+
+        <AnimatePresence>
+          {modal && selected && (
+            <WishModal
+              key={`${modal}-${selected.id || 'new'}`}
+              wish={selected}
+              mode={modal}
+              categories={data.categories}
+              onClose={() => setModal(null)}
+              onEdit={() => setModal('form')}
+              onSave={patchWish}
+              onStatus={statusWish}
+              onDelete={removeWish}
+            />
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              key={toast.id}
+              className="toast"
+              role="status"
+              initial={{ opacity: 0, y: 26, scale: 0.94 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 16, scale: 0.96 }}
+              transition={spring}
+            >
+              <span className="toast-check">
+                <Check size={15} />
+              </span>
+              {toast.message}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </I18nProvider>
   )
 }
 
@@ -498,6 +490,7 @@ function Sidebar({
   onCollapse: () => void
   onNavigate: (page: Page) => void
 }) {
+  const { t } = useI18n()
   return (
     <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
       <div className="brand">
@@ -505,12 +498,12 @@ function Sidebar({
         {!collapsed && (
           <div className="brand-text">
             <span className="brand-name">Wishiel</span>
-            <span className="local-label">PERSONAL</span>
+            <span className="local-label">{t('PERSONAL')}</span>
           </div>
         )}
       </div>
 
-      <div className="side-caption">{!collapsed && 'YOUR SPACE'}</div>
+      <div className="side-caption">{!collapsed && t('YOUR SPACE')}</div>
 
       <nav aria-label="Main navigation">
         {nav
@@ -519,8 +512,8 @@ function Sidebar({
             <NavButton
               key={name}
               active={page === name}
-              label={name}
-              shortLabel={short}
+              label={t(name)}
+              shortLabel={short ? t(short) : undefined}
               symbol={symbol}
               count={name === 'Wishlist' ? activeCount : undefined}
               collapsed={collapsed}
@@ -532,7 +525,7 @@ function Sidebar({
       <div className="side-bottom">
         <NavButton
           active={page === 'Settings'}
-          label="Settings"
+          label={t('Settings')}
           symbol="settings"
           collapsed={collapsed}
           className="bottom-settings"
@@ -542,8 +535,8 @@ function Sidebar({
           type="button"
           className="collapse-button"
           onClick={onCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
+          title={collapsed ? t('Expand sidebar') : t('Collapse sidebar')}
         >
           {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
@@ -601,17 +594,20 @@ function NavButton({
 }
 
 function Topbar({ page }: { page: Page }) {
+  const { t } = useI18n()
   const { resolvedMode, toggleMode } = useTheme()
   return (
     <header className="topbar">
       <div className="breadcrumb">
-        <span>Personal space</span>
+        <span>{t('Personal space')}</span>
         <span className="crumb-sep">/</span>
-        <b>{page}</b>
+        <b>{t(page)}</b>
       </div>
       <div className="top-actions">
         <IconButton
-          label={resolvedMode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+          label={
+            resolvedMode === 'dark' ? t('Switch to light theme') : t('Switch to dark theme')
+          }
           onClick={toggleMode}
         >
           {resolvedMode === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
@@ -657,25 +653,29 @@ function WishlistPage({
   onAdd: () => void
   onOpen: (wish: Wish) => void
 }) {
+  const { t } = useI18n()
   return (
     <>
-      <PageHeading
-        title="Wishlist"
-      >
-        <ExtendedFab label="Add a wish" onClick={onAdd} />
+      <PageHeading title={t('Wishlist')}>
+        <ExtendedFab label={t('Add a wish')} onClick={onAdd} />
       </PageHeading>
 
       <div className="toolbar">
         <div className="search-box">
           <Search size={19} />
           <input
-            aria-label="Search wishes"
-            placeholder="Search your wishes"
+            aria-label={t('Search wishes')}
+            placeholder={t('Search your wishes')}
             value={query}
             onChange={event => onQuery(event.target.value)}
           />
           {query && (
-            <button type="button" className="bare" aria-label="Clear search" onClick={() => onQuery('')}>
+            <button
+              type="button"
+              className="bare"
+              aria-label={t('Clear search')}
+              onClick={() => onQuery('')}
+            >
               <X size={16} />
             </button>
           )}
@@ -684,11 +684,11 @@ function WishlistPage({
         <div className="toolbar-right">
           <div className="category-filter">
             <Segmented
-              ariaLabel="Filter by category"
+              ariaLabel={t('Filter by category')}
               value={filter}
               options={['All', ...categories].map(category => ({
                 value: category,
-                label: category,
+                label: category === 'All' ? t('All') : category,
               }))}
               onChange={onFilter}
               layoutId="category-segmented"
@@ -697,9 +697,9 @@ function WishlistPage({
             />
           </div>
           <Segmented
-            ariaLabel="Wishlist view"
+            ariaLabel={t('Wishlist view')}
             value={view}
-            options={viewOptions}
+            options={viewOptions.map(option => ({ ...option, label: t(option.label) }))}
             onChange={onView}
             layoutId="view-segmented"
             variant="connected"
@@ -720,18 +720,17 @@ function WishlistPage({
             <span className="spark spark-two">✦</span>
           </div>
           <div className="empty-copy">
-            <h2>Your list starts here</h2>
-            <p>Save the things you are looking forward to, at your own pace.</p>
+            <h2>{t('Your list starts here')}</h2>
           </div>
           <Button variant="filled" onClick={onAdd}>
             <Plus size={18} />
-            Add your first wish
+            {t('Add your first wish')}
           </Button>
         </section>
       ) : wishes.length === 0 ? (
         <div className="no-results">
           <Search size={22} />
-          <span>No wishes match this search.</span>
+          <span>{t('No wishes match this search.')}</span>
         </div>
       ) : (
         <div className={view === 'cards' ? 'wish-grid' : 'wish-list'}>
@@ -745,7 +744,9 @@ function WishlistPage({
 }
 
 function WishCard({ wish, view, onOpen }: { wish: Wish; view: ViewMode; onOpen: () => void }) {
+  const { t, locale, dateFormat, currency } = useI18n()
   const days = daysBetween(wish.createdAt)
+  const price = formatPrice(wish.price, currency, locale)
   return (
     <motion.button
       type="button"
@@ -765,7 +766,7 @@ function WishCard({ wish, view, onOpen }: { wish: Wish; view: ViewMode; onOpen: 
             <span className="placeholder-circle">
               <Heart size={20} />
             </span>
-            <span>Something to look forward to</span>
+            <span>{t('Something to look forward to')}</span>
           </div>
         )}
         <span className="category-tag">{wish.category}</span>
@@ -782,20 +783,21 @@ function WishCard({ wish, view, onOpen }: { wish: Wish; view: ViewMode; onOpen: 
         {wish.notes && <p className="wish-notes">{wish.notes}</p>}
         <div className="wait-stat">
           <Clock3 size={16} />
-          <span>Waiting</span>
-          <b>{durationLabel(days)}</b>
+          <span>{t('Waiting')}</span>
+          <b>{durationLabel(days, t)}</b>
         </div>
         <div className="card-footer">
           <div className="date-stat">
-            <span>Since {shortDate(wish.createdAt)}</span>
+            <span>{t('Since {date}', { date: formatDate(wish.createdAt, dateFormat) })}</span>
             {wish.targetDate && (
               <span className="target-info">
                 <CalendarDays size={13} />
-                {shortDate(wish.targetDate)} <i>·</i> {targetLabel(wish.targetDate)}
+                {formatDate(wish.targetDate, dateFormat)} <i>·</i>{' '}
+                {targetLabel(wish.targetDate, t)}
               </span>
             )}
           </div>
-          {wish.price && <div className="price-stat">≈ {wish.price}</div>}
+          {price && <div className="price-stat">≈ {price}</div>}
         </div>
       </div>
     </motion.button>
@@ -835,23 +837,22 @@ function HistoryPage({
   onQuery: (value: string) => void
   onOpen: (wish: Wish) => void
 }) {
+  const { t, dateFormat } = useI18n()
   const achieved = history.filter(wish => wish.status === 'achieved').length
   const discarded = history.filter(wish => wish.status === 'discarded').length
   const tabs = [
-    { value: 'All', label: 'All', count: history.length },
-    { value: 'Achieved', label: 'Achieved', count: achieved },
-    { value: 'Discarded', label: 'Discarded', count: discarded },
+    { value: 'All', label: t('All'), count: history.length },
+    { value: 'Achieved', label: t('Achieved'), count: achieved },
+    { value: 'Discarded', label: t('Discarded'), count: discarded },
   ]
 
   return (
     <>
-      <PageHeading
-        title="History"
-      />
+      <PageHeading title={t('History')} />
 
       <div className="toolbar">
         <Segmented
-          ariaLabel="History filters"
+          ariaLabel={t('History filters')}
           value={filter}
           options={tabs.map(tab => ({
             value: tab.value,
@@ -866,8 +867,8 @@ function HistoryPage({
         <div className="search-box">
           <Search size={19} />
           <input
-            aria-label="Search history"
-            placeholder="Search history"
+            aria-label={t('Search history')}
+            placeholder={t('Search history')}
             value={query}
             onChange={event => onQuery(event.target.value)}
           />
@@ -875,17 +876,9 @@ function HistoryPage({
       </div>
 
       {history.length === 0 ? (
-        <EmptySimple
-          icon={<Archive />}
-          title="Nothing in history yet"
-          text="Wishes you achieve or let go of will find a home here."
-        />
+        <EmptySimple icon={<Archive />} title={t('Nothing in history yet')} />
       ) : wishes.length === 0 ? (
-        <EmptySimple
-          icon={<Search />}
-          title="No matches found"
-          text="Try another search or status filter."
-        />
+        <EmptySimple icon={<Search />} title={t('No matches found')} />
       ) : (
         <div className="history-list">
           {wishes.map(wish => (
@@ -909,20 +902,26 @@ function HistoryPage({
               <div className="history-title">
                 <strong>{wish.name}</strong>
                 <span>
-                  {wish.category} · Added {shortDate(wish.createdAt)}
+                  {t('{category} · Added {date}', {
+                    category: wish.category,
+                    date: formatDate(wish.createdAt, dateFormat),
+                  })}
                 </span>
               </div>
               <div className={`status-pill ${wish.status}`}>
                 {wish.status === 'achieved' ? <Check size={14} /> : <X size={14} />}
-                {wish.status === 'achieved' ? 'Achieved' : 'Discarded'}
+                {wish.status === 'achieved' ? t('Achieved') : t('Discarded')}
               </div>
               <div className="history-meta">
-                <span>Waited</span>
-                <b>{durationLabel(daysBetween(wish.createdAt, wish.endedAt))}</b>
+                <span>{t('Waited')}</span>
+                <b>{durationLabel(daysBetween(wish.createdAt, wish.endedAt), t)}</b>
               </div>
               <div className="history-date">
-                {wish.status === 'achieved' ? 'Achieved' : 'Let go'}{' '}
-                {wish.endedAt ? shortDate(wish.endedAt) : ''}
+                {wish.endedAt
+                  ? t(wish.status === 'achieved' ? 'Achieved {date}' : 'Let go {date}', {
+                      date: formatDate(wish.endedAt, dateFormat),
+                    })
+                  : ''}
               </div>
               <MoreHorizontal size={18} className="muted-icon" />
             </motion.button>
@@ -934,6 +933,7 @@ function HistoryPage({
 }
 
 function StatisticsPage({ wishes }: { wishes: Wish[] }) {
+  const { t } = useI18n()
   const active = wishes.filter(wish => wish.status === 'active')
   const discarded = wishes.filter(wish => wish.status === 'discarded')
   const record = wishes.reduce(
@@ -943,44 +943,39 @@ function StatisticsPage({ wishes }: { wishes: Wish[] }) {
 
   return (
     <>
-      <PageHeading
-        title="Statistics"
-      />
+      <PageHeading title={t('Statistics')} />
       <div className="stat-grid">
         <div className="stat-card">
           <div className="stat-top">
-            <span>Active wishes</span>
+            <span>{t('Active wishes')}</span>
             <Heart size={20} />
           </div>
           <div className="stat-number">{active.length}</div>
-          <div className="stat-foot">Currently on your list</div>
           <WavyProgress
             value={active.length ? 42 : 5}
-            label={`${active.length} active wishes`}
+            label={t('{n} active wishes', { n: active.length })}
           />
         </div>
         <div className="stat-card">
           <div className="stat-top">
-            <span>Personal waiting record</span>
+            <span>{t('Personal waiting record')}</span>
             <Clock3 size={20} />
           </div>
-          <div className="stat-number">{durationLabel(record)}</div>
-          <div className="stat-foot">The longest you’ve waited for a wish</div>
+          <div className="stat-number">{durationLabel(record, t)}</div>
           <WavyProgress
             value={record ? Math.min(100, (record / 365) * 100) : 5}
-            label={`${durationLabel(record)} personal waiting record`}
+            label={t('{duration} personal waiting record', { duration: durationLabel(record, t) })}
           />
         </div>
         <div className="stat-card">
           <div className="stat-top">
-            <span>Wishes discarded</span>
+            <span>{t('Wishes discarded')}</span>
             <Archive size={20} />
           </div>
           <div className="stat-number">{discarded.length}</div>
-          <div className="stat-foot">Things you chose to let go</div>
           <WavyProgress
             value={discarded.length ? 28 : 5}
-            label={`${discarded.length} discarded wishes`}
+            label={t('{n} discarded wishes', { n: discarded.length })}
           />
         </div>
       </div>
@@ -995,24 +990,22 @@ function AchievementsPage({
   wishes: Wish[]
   achievements: Achievement[]
 }) {
+  const { t, dateFormat } = useI18n()
   const active = wishes.filter(wish => wish.status === 'active')
   const count = achievements.length
   return (
     <>
-      <PageHeading
-        title="Achievements"
-      >
+      <PageHeading title={t('Achievements')}>
         <span className="achievement-count">
           <Award size={18} />
-          <span>{count} unlocked</span>
+          <span>{t('{n} unlocked', { n: count })}</span>
         </span>
       </PageHeading>
 
       <section className="milestone-panel">
         <div className="panel-heading">
           <div>
-            <h2>Waiting milestones</h2>
-            <p>Unlocked while a wish is active. Always yours to keep.</p>
+            <h2>{t('Waiting milestones')}</h2>
           </div>
           <span className="panel-decoration" aria-hidden="true">
             <Sparkles size={24} />
@@ -1031,19 +1024,31 @@ function AchievementsPage({
                   {unlocked.length ? <Check size={19} /> : <Clock3 size={19} />}
                 </div>
                 <div className="milestone-info">
-                  <strong>{milestone} days of patience</strong>
+                  <strong>{t('{n} days of patience', { n: milestone })}</strong>
                   <span>
                     {unlocked.length
-                      ? `${unlocked.length} wish${unlocked.length === 1 ? '' : 'es'} reached this milestone`
+                      ? t(
+                          unlocked.length === 1
+                            ? '{n} wish reached this milestone'
+                            : '{n} wishes reached this milestone',
+                          { n: unlocked.length },
+                        )
                       : qualified.length
-                        ? `${qualified.length} active wish${qualified.length === 1 ? '' : 'es'} ready to unlock`
-                        : 'Keep a wish active to reach this milestone'}
+                        ? t(
+                            qualified.length === 1
+                              ? '{n} active wish ready to unlock'
+                              : '{n} active wishes ready to unlock',
+                            { n: qualified.length },
+                          )
+                        : t('Keep a wish active to reach this milestone')}
                   </span>
                 </div>
                 <div className="milestone-date">
                   {unlocked.length
-                    ? `Unlocked ${dateLabel(unlocked[unlocked.length - 1].unlockedAt)}`
-                    : `${milestone} days`}
+                    ? t('Unlocked {date}', {
+                        date: formatDate(unlocked[unlocked.length - 1].unlockedAt, dateFormat),
+                      })
+                    : t('{n} days', { n: milestone })}
                 </div>
               </div>
             )
@@ -1055,8 +1060,7 @@ function AchievementsPage({
         <section className="achievement-history">
           <div className="section-head">
             <div>
-              <h2>Your waiting story</h2>
-              <p>Milestones earned along the way.</p>
+              <h2>{t('Your waiting story')}</h2>
             </div>
           </div>
           <div className="earned-list">
@@ -1068,17 +1072,18 @@ function AchievementsPage({
                     ✳
                   </span>
                   <div>
-                    <b>{achievement.milestone} days</b>
+                    <b>{t('{n} days', { n: achievement.milestone })}</b>
                     <span>{achievement.wishName}</span>
                   </div>
-                  <time>{dateLabel(achievement.unlockedAt)}</time>
+                  <time>{formatDate(achievement.unlockedAt, dateFormat)}</time>
                 </div>
               ))}
           </div>
         </section>
       ) : (
         <div className="achievement-note">
-          <CircleHelp size={18} /> Milestones unlock automatically as you wait with an active wish.
+          <CircleHelp size={18} />{' '}
+          {t('Milestones unlock automatically as you wait with an active wish.')}
         </div>
       )}
     </>
@@ -1098,31 +1103,37 @@ function SettingsPage({
   restore: (file: File) => void
   notify: (message: string) => void
 }) {
+  const { t } = useI18n()
   const [category, setCategory] = useState('')
   const { accent, setAccent, mode, setMode, isCustomAccent, resetAccent } = useTheme()
 
+  const setPreference = <K extends keyof AppData['preferences']>(
+    key: K,
+    value: AppData['preferences'][K],
+  ) =>
+    setData(current => ({
+      ...current,
+      preferences: { ...current.preferences, [key]: value },
+    }))
+
   return (
     <>
-      <PageHeading
-        title="Settings"
-      />
+      <PageHeading title={t('Settings')} />
 
       <div className="settings-layout">
         <section className="settings-section">
           <div className="settings-title">
-            <h2>Appearance</h2>
-            <p>Pick a theme and one accent color. Every surface adapts to both.</p>
+            <h2>{t('Appearance')}</h2>
           </div>
           <div className="settings-content appearance-content">
             <div className="settings-row">
               <div>
-                <b>Theme</b>
-                <span>Independent from your accent color</span>
+                <b>{t('Theme')}</b>
               </div>
               <Segmented
-                ariaLabel="Color theme"
+                ariaLabel={t('Color theme')}
                 value={mode}
-                options={themeOptions}
+                options={themeOptions.map(option => ({ ...option, label: t(option.label) }))}
                 onChange={setMode}
                 layoutId="theme-segmented"
                 className="theme-segmented"
@@ -1132,8 +1143,7 @@ function SettingsPage({
             <div className="settings-block">
               <div className="settings-block__head">
                 <div>
-                  <b>Accent color</b>
-                  <span>Generates a full M3 tonal palette for light and dark.</span>
+                  <b>{t('Accent color')}</b>
                 </div>
                 <span className="accent-preview" aria-hidden="true">
                   {(() => {
@@ -1149,7 +1159,7 @@ function SettingsPage({
                 </span>
               </div>
 
-              <div className="accent-grid" role="group" aria-label="Accent color presets">
+              <div className="accent-grid" role="group" aria-label={t('Accent color presets')}>
                 {ACCENT_PRESETS.map((preset: AccentPreset) => {
                   const selected = preset.color.toUpperCase() === accent.toUpperCase()
                   const preview = accentPreview(preset.color)
@@ -1166,7 +1176,7 @@ function SettingsPage({
                         <i style={{ background: preview.main }} />
                         <i style={{ background: preview.light }} />
                       </span>
-                      <span className="accent-option__name">{preset.name}</span>
+                      <span className="accent-option__name">{t(preset.name)}</span>
                       <span className="accent-option__check">{selected && <Check size={15} />}</span>
                     </button>
                   )
@@ -1175,10 +1185,10 @@ function SettingsPage({
 
               <div className="accent-custom">
                 <label className="accent-custom__picker">
-                  <span>Custom accent</span>
+                  <span>{t('Custom accent')}</span>
                   <input
                     type="color"
-                    aria-label="Custom accent color"
+                    aria-label={t('Custom accent color')}
                     value={accent}
                     onChange={event => setAccent(event.target.value)}
                   />
@@ -1187,7 +1197,7 @@ function SettingsPage({
                 {(isCustomAccent || accent !== ACCENT_PRESETS[0].color) && (
                   <Button variant="text" size="sm" onClick={resetAccent}>
                     <RotateCcw size={15} />
-                    Reset
+                    {t('Reset')}
                   </Button>
                 )}
               </div>
@@ -1197,51 +1207,91 @@ function SettingsPage({
 
         <section className="settings-section">
           <div className="settings-title">
-            <h2>Preferences</h2>
-            <p>Choose how your wishes appear and are sorted.</p>
+            <h2>{t('Preferences')}</h2>
           </div>
           <div className="settings-content preference-content">
             <div className="settings-row">
               <div>
-                <b>Default display</b>
-                <span>How wishes appear in your list</span>
+                <b>{t('Default display')}</b>
               </div>
               <ThemedSelect
-                ariaLabel="Default display"
+                ariaLabel={t('Default display')}
                 value={data.preferences.view}
                 options={['cards', 'list']}
-                labels={{ cards: 'Cards', list: 'Compact list' }}
+                labels={{ cards: t('Cards'), list: t('Compact list') }}
+                onChange={value => setPreference('view', value as ViewMode)}
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <b>{t('Default sorting')}</b>
+              </div>
+              <ThemedSelect
+                ariaLabel={t('Default sorting')}
+                value={data.preferences.sort}
+                options={['newest', 'oldest', 'name', 'target']}
+                labels={{
+                  newest: t('Newest first'),
+                  oldest: t('Oldest first'),
+                  name: t('Name'),
+                  target: t('Target date'),
+                }}
+                onChange={value => setPreference('sort', value as AppData['preferences']['sort'])}
+              />
+            </div>
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="settings-title">
+            <h2>{t('Language & region')}</h2>
+          </div>
+          <div className="settings-content preference-content">
+            <div className="settings-row">
+              <div>
+                <b>{t('Date format')}</b>
+              </div>
+              <ThemedSelect
+                ariaLabel={t('Date format')}
+                value={data.preferences.dateFormat}
+                options={DATE_FORMAT_OPTIONS.map(option => option.value)}
+                labels={Object.fromEntries(
+                  DATE_FORMAT_OPTIONS.map(option => [option.value, option.label]),
+                )}
                 onChange={value =>
-                  setData(current => ({
-                    ...current,
-                    preferences: { ...current.preferences, view: value as ViewMode },
-                  }))
+                  setPreference('dateFormat', value as AppData['preferences']['dateFormat'])
                 }
               />
             </div>
             <div className="settings-row">
               <div>
-                <b>Default sorting</b>
-                <span>Order wishes in your list</span>
+                <b>{t('Currency')}</b>
               </div>
               <ThemedSelect
-                ariaLabel="Default sorting"
-                value={data.preferences.sort}
-                options={['newest', 'oldest', 'name', 'target']}
-                labels={{
-                  newest: 'Newest first',
-                  oldest: 'Oldest first',
-                  name: 'Name',
-                  target: 'Target date',
-                }}
+                ariaLabel={t('Currency')}
+                value={data.preferences.currency}
+                options={CURRENCY_OPTIONS.map(option => option.value)}
+                labels={Object.fromEntries(
+                  CURRENCY_OPTIONS.map(option => [option.value, t(option.label)]),
+                )}
                 onChange={value =>
-                  setData(current => ({
-                    ...current,
-                    preferences: {
-                      ...current.preferences,
-                      sort: value as AppData['preferences']['sort'],
-                    },
-                  }))
+                  setPreference('currency', value as AppData['preferences']['currency'])
+                }
+              />
+            </div>
+            <div className="settings-row">
+              <div>
+                <b>{t('App language')}</b>
+              </div>
+              <ThemedSelect
+                ariaLabel={t('App language')}
+                value={data.preferences.language}
+                options={LANGUAGE_OPTIONS.map(option => option.value)}
+                labels={Object.fromEntries(
+                  LANGUAGE_OPTIONS.map(option => [option.value, option.label]),
+                )}
+                onChange={value =>
+                  setPreference('language', value as AppData['preferences']['language'])
                 }
               />
             </div>
@@ -1250,8 +1300,7 @@ function SettingsPage({
 
         <section className="settings-section">
           <div className="settings-title">
-            <h2>Your categories</h2>
-            <p>Keep your wishes organized.</p>
+            <h2>{t('Your categories')}</h2>
           </div>
           <div className="settings-content">
             <div className="category-cloud">
@@ -1261,10 +1310,10 @@ function SettingsPage({
                   {!['Tech', 'Home', 'Books', 'Style', 'Experiences', 'Other'].includes(categoryName) && (
                     <button
                       type="button"
-                      aria-label={`Remove ${categoryName}`}
+                      aria-label={t('Remove {category}', { category: categoryName })}
                       onClick={() => {
                         if (data.wishes.some(wish => wish.category === categoryName)) {
-                          notify('Move wishes in this category before removing it.')
+                          notify(t('Move wishes in this category before removing it.'))
                           return
                         }
                         setData(current => ({
@@ -1286,24 +1335,24 @@ function SettingsPage({
                 const value = category.trim()
                 if (!value) return
                 if (data.categories.some(name => name.toLowerCase() === value.toLowerCase())) {
-                  notify('That category already exists.')
+                  notify(t('That category already exists.'))
                   return
                 }
                 setData(current => ({ ...current, categories: [...current.categories, value] }))
                 setCategory('')
-                notify('Category added')
+                notify(t('Category added'))
               }}
             >
               <input
-                aria-label="New category"
-                placeholder="Create a category"
+                aria-label={t('New category')}
+                placeholder={t('Create a category')}
                 value={category}
                 onChange={event => setCategory(event.target.value)}
                 maxLength={24}
               />
               <Button variant="tonal" size="sm" type="submit">
                 <Plus size={16} />
-                Add
+                {t('Add')}
               </Button>
             </form>
           </div>
@@ -1311,28 +1360,25 @@ function SettingsPage({
 
         <section className="settings-section">
           <div className="settings-title">
-            <h2>Backup &amp; restore</h2>
-            <p>Your data stays on this device.</p>
+            <h2>{t('Backup & restore')}</h2>
           </div>
           <div className="settings-content">
             <div className="settings-row">
               <div>
-                <b>Export a backup</b>
-                <span>Save wishes and uploaded images as a ZIP</span>
+                <b>{t('Export a backup')}</b>
               </div>
               <Button variant="outlined" size="sm" onClick={exportData}>
                 <Download size={16} />
-                Export ZIP
+                {t('Export ZIP')}
               </Button>
             </div>
             <div className="settings-row">
               <div>
-                <b>Restore from backup</b>
-                <span>Replace this device’s data with a backup</span>
+                <b>{t('Restore from backup')}</b>
               </div>
               <label className="m3-button m3-button--outlined m3-button--sm upload-label">
                 <Upload size={16} />
-                Choose ZIP
+                {t('Choose ZIP')}
                 <input
                   type="file"
                   accept=".zip,application/zip"
@@ -1349,8 +1395,7 @@ function SettingsPage({
 
         <section className="settings-section">
           <div className="settings-title">
-            <h2>About Wishiel</h2>
-            <p>A personal wishlist, stored locally.</p>
+            <h2>{t('About Wishiel')}</h2>
           </div>
           <div className="settings-content about-box">
             <div className="about-mark">
@@ -1358,11 +1403,11 @@ function SettingsPage({
             </div>
             <div>
               <b>
-                Wishiel <span>Version 1.0</span>
+                Wishiel{' '}
+                <span>{t('Version {version}', { version: '1.0' })}</span>
               </b>
-              <p>Your wishes stay in this browser. No account or cloud sync.</p>
             </div>
-            <span className="local-badge">LOCAL BY DESIGN</span>
+            <span className="local-badge">{t('LOCAL BY DESIGN')}</span>
           </div>
         </section>
       </div>
@@ -1389,16 +1434,22 @@ function WishModal({
   onStatus: (status: 'discarded' | 'achieved', date?: string) => void
   onDelete: (wish: Wish) => void
 }) {
+  const { t, locale, dateFormat, currency } = useI18n()
   const { accent } = useTheme()
-  const [form, setForm] = useState({ ...wish, targetDate: formatDateField(wish.targetDate) })
+  const [form, setForm] = useState({
+    ...wish,
+    price: amountValue(wish.price),
+    targetDate: wish.targetDate,
+  })
   const [imageMode, setImageMode] = useState<'upload' | 'url' | 'icon'>(
     wish.coverIcon ? 'icon' : wish.image?.startsWith('data:') ? 'upload' : wish.image ? 'url' : 'upload',
   )
-  const [achievedDate, setAchievedDate] = useState(formatDateField(today()))
-  const [dateError, setDateError] = useState('')
+  const [achievedDate, setAchievedDate] = useState(today())
   const [nameError, setNameError] = useState('')
   const [urlError, setUrlError] = useState('')
   const [showAchieve, setShowAchieve] = useState(false)
+  const [showDatePicker, setShowDatePicker] = useState(false)
+  const [showAchievedPicker, setShowAchievedPicker] = useState(false)
   const [iconSearch, setIconSearch] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
   const urlRef = useRef<HTMLInputElement>(null)
@@ -1414,13 +1465,18 @@ function WishModal({
   }, [iconSearch])
 
   useEffect(() => {
-    setForm({ ...wish, targetDate: formatDateField(wish.targetDate) })
-    setDateError('')
+    setForm({
+      ...wish,
+      price: amountValue(wish.price),
+      targetDate: wish.targetDate,
+    })
     setNameError('')
     setUrlError('')
-    setAchievedDate(formatDateField(today()))
+    setAchievedDate(today())
     setIconSearch('')
     setShowAchieve(false)
+    setShowDatePicker(false)
+    setShowAchievedPicker(false)
     setImageMode(
       wish.coverIcon ? 'icon' : wish.image?.startsWith('data:') ? 'upload' : wish.image ? 'url' : 'upload',
     )
@@ -1428,7 +1484,10 @@ function WishModal({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        if (document.querySelector('.date-dialog')) return
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKeyDown)
     const previousOverflow = document.body.style.overflow
@@ -1458,6 +1517,7 @@ function WishModal({
 
   const editing = mode === 'form'
   const days = daysBetween(wish.createdAt, wish.endedAt || today())
+  const price = formatPrice(wish.price, currency, locale)
 
   return (
     <motion.div
@@ -1480,23 +1540,15 @@ function WishModal({
         exit={{ opacity: 0, scale: 0.94, y: 20 }}
         transition={springBouncy}
       >
-        <IconButton label="Close" className="modal-close" onClick={onClose}>
+        <IconButton label={t('Close')} className="modal-close" onClick={onClose}>
           <X size={21} />
         </IconButton>
 
         {editing ? (
           <>
-            <div className="modal-kicker">
-              {wish.id ? 'MAKE AN UPDATE' : 'A NEW THING TO LOOK FORWARD TO'}
-            </div>
             <h2 id="modal-title" className="modal-title">
-              {wish.id ? 'Edit your wish' : 'Add a wish'}
+              {wish.id ? t('Edit your wish') : t('Add a wish')}
             </h2>
-            <p className="modal-description">
-              {wish.id
-                ? 'Your waiting story stays right where it began.'
-                : 'Save the things you’re looking forward to, at your own pace.'}
-            </p>
 
             <form
               className="wish-form"
@@ -1505,7 +1557,7 @@ function WishModal({
                 event.preventDefault()
                 const name = form.name.trim()
                 if (!name) {
-                  setNameError('Give this wish a name.')
+                  setNameError(t('Give this wish a name.'))
                   nameRef.current?.focus()
                   return
                 }
@@ -1516,24 +1568,24 @@ function WishModal({
                     const parsed = new URL(url)
                     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') throw new Error()
                   } catch {
-                    setUrlError('Enter a valid URL, such as https://example.com.')
+                    setUrlError(t('Enter a valid URL, such as https://example.com.'))
                     urlRef.current?.focus()
                     return
                   }
                 }
                 setUrlError('')
-                const targetDate = form.targetDate ? parseDateField(form.targetDate) : ''
-                if (form.targetDate && !targetDate) {
-                  setDateError('Enter a valid date as MM/DD/YYYY.')
-                  return
-                }
-                setDateError('')
-                onSave({ ...form, targetDate: targetDate || '', name, url })
+                onSave({
+                  ...form,
+                  targetDate: form.targetDate || '',
+                  price: amountValue(form.price),
+                  name,
+                  url,
+                })
               }}
             >
               <label className="field">
                 <span>
-                  Name <i>Required</i>
+                  {t('Name')} <i>{t('Required')}</i>
                 </span>
                 <input
                   ref={nameRef}
@@ -1543,7 +1595,7 @@ function WishModal({
                   aria-invalid={!!nameError}
                   aria-describedby={nameError ? 'wish-name-error' : undefined}
                   maxLength={100}
-                  placeholder="What are you wishing for?"
+                  placeholder={t('What are you wishing for?')}
                   value={form.name}
                   onChange={event => {
                     setNameError('')
@@ -1559,41 +1611,41 @@ function WishModal({
 
               <div className="field">
                 <span>
-                  Image <i>Optional</i>
+                  {t('Image')} <i>{t('Optional')}</i>
                 </span>
-                <div className="image-source" role="group" aria-label="Image source">
+                <div className="image-source" role="group" aria-label={t('Image source')}>
                   <button
                     type="button"
                     className={imageMode === 'upload' ? 'selected' : ''}
                     onClick={() => selectCoverMode('upload')}
                   >
-                    <ImagePlus size={16} /> Upload image
+                    <ImagePlus size={16} /> {t('Upload image')}
                   </button>
                   <button
                     type="button"
                     className={imageMode === 'url' ? 'selected' : ''}
                     onClick={() => selectCoverMode('url')}
                   >
-                    <ExternalLink size={16} /> Image URL
+                    <ExternalLink size={16} /> {t('Image URL')}
                   </button>
                   <button
                     type="button"
                     className={imageMode === 'icon' ? 'selected' : ''}
                     onClick={() => selectCoverMode('icon')}
                   >
-                    <Sparkles size={16} /> Icon cover
+                    <Sparkles size={16} /> {t('Icon cover')}
                   </button>
                 </div>
 
                 {imageMode === 'upload' ? (
                   <label className="file-drop">
                     {form.image ? (
-                      <img src={form.image} alt="Image preview" />
+                      <img src={form.image} alt={t('Cover preview')} />
                     ) : (
                       <>
                         <ImagePlus size={22} />
-                        <span>Choose an image from your computer</span>
-                        <small>JPG, PNG, GIF or WebP · up to 5 MB</small>
+                        <span>{t('Choose an image from your computer')}</span>
+                        <small>{t('JPG, PNG, GIF or WebP · up to 5 MB')}</small>
                       </>
                     )}
                     <input
@@ -1603,7 +1655,7 @@ function WishModal({
                         const file = event.target.files?.[0]
                         if (!file) return
                         if (file.size > 5 * 1024 * 1024) {
-                          alert('Choose an image smaller than 5 MB.')
+                          alert(t('Choose an image smaller than 5 MB.'))
                           return
                         }
                         const reader = new FileReader()
@@ -1624,7 +1676,7 @@ function WishModal({
                           change('imageName', '')
                         }}
                       >
-                        Remove image
+                        {t('Remove image')}
                       </button>
                     )}
                   </label>
@@ -1649,24 +1701,25 @@ function WishModal({
                   <div className="icon-cover-controls">
                     <div className="cover-preview">
                       <WishIconCover wish={form} size={28} />
-                      <span>Cover preview</span>
+                      <span>{t('Cover preview')}</span>
                     </div>
                     <div className="cover-icon-picker">
                       <label className="cover-icon-search">
                         <Search size={17} />
                         <input
-                          aria-label="Search Material Symbols"
-                          placeholder="Search all Material Symbols"
+                          aria-label={t('Search all Material Symbols')}
+                          placeholder={t('Search all Material Symbols')}
                           value={iconSearch}
                           onChange={event => setIconSearch(event.target.value)}
                         />
-                        <span>{iconResults.total.toLocaleString()}</span>
+                        <span>{iconResults.total.toLocaleString(locale)}</span>
                       </label>
-                      <div className="cover-icon-grid" role="group" aria-label="Cover icon">
+                      <div className="cover-icon-grid" role="group" aria-label={t('Cover icon')}>
                         {iconResults.total > 48 && (
                           <div className="cover-icon-empty cover-icon-count">
-                            Showing 48 of {iconResults.total.toLocaleString()} matches. Refine your
-                            search.
+                            {t('Showing 48 of {n} matches. Refine your search.', {
+                              n: iconResults.total.toLocaleString(locale),
+                            })}
                           </div>
                         )}
                         {iconResults.names.length ? (
@@ -1675,7 +1728,7 @@ function WishModal({
                               type="button"
                               key={name}
                               title={iconLabel(name)}
-                              aria-label={`${iconLabel(name)} cover icon`}
+                              aria-label={`${iconLabel(name)} ${t('Cover icon')}`}
                               aria-pressed={normalizeCoverIcon(form.coverIcon) === name}
                               className={
                                 normalizeCoverIcon(form.coverIcon) === name ? 'selected' : ''
@@ -1690,33 +1743,33 @@ function WishModal({
                             </button>
                           ))
                         ) : (
-                          <div className="cover-icon-empty">No matching icons.</div>
+                          <div className="cover-icon-empty">{t('No matching icons.')}</div>
                         )}
                       </div>
                     </div>
-                    <label className="cover-color-field">
-                      <span>Cover color</span>
+                    <div className="cover-color-field">
+                      <span>{t('Cover color')}</span>
                       <div>
                         <input
                           type="color"
-                          aria-label="Cover color"
+                          aria-label={t('Cover color')}
                           value={form.coverColor || accent}
                           onChange={event => change('coverColor', event.target.value)}
                         />
                         <code>{form.coverColor || accent}</code>
                       </div>
-                    </label>
+                    </div>
                   </div>
                 )}
               </div>
 
               <label className="field">
                 <span>
-                  Notes <i>Optional</i>
+                  {t('Notes')} <i>{t('Optional')}</i>
                 </span>
                 <textarea
                   rows={3}
-                  placeholder="A little more about it…"
+                  placeholder={t('A little more about it…')}
                   value={form.notes}
                   onChange={event => change('notes', event.target.value)}
                   maxLength={500}
@@ -1726,10 +1779,10 @@ function WishModal({
               <div className="form-two">
                 <label className="field">
                   <span>
-                    Category <i>Required</i>
+                    {t('Category')} <i>{t('Required')}</i>
                   </span>
                   <ThemedSelect
-                    ariaLabel="Category"
+                    ariaLabel={t('Category')}
                     value={form.category || categories[0]}
                     options={categories}
                     onChange={value => change('category', value)}
@@ -1737,20 +1790,25 @@ function WishModal({
                 </label>
                 <label className="field">
                   <span>
-                    Approx. price <i>Optional</i>
+                    {t('Approx. price')} <i>{t('Optional')}</i>
                   </span>
-                  <input
-                    placeholder="e.g. $45"
-                    value={form.price}
-                    onChange={event => change('price', event.target.value)}
-                    maxLength={30}
-                  />
+                  <div className="price-field">
+                    <span aria-hidden="true">{currencySymbol(currency)}</span>
+                    <input
+                      inputMode="decimal"
+                      placeholder="0"
+                      value={form.price}
+                      onChange={event => change('price', event.target.value)}
+                      onBlur={() => change('price', amountValue(form.price))}
+                      maxLength={24}
+                    />
+                  </div>
                 </label>
               </div>
 
               <label className="field">
                 <span>
-                  Product link <i>Optional</i>
+                  {t('Product link')} <i>{t('Optional')}</i>
                 </span>
                 <input
                   ref={urlRef}
@@ -1772,38 +1830,33 @@ function WishModal({
                 )}
               </label>
 
-              <label className="field">
+              <div className="field">
                 <span>
-                  Target date <i>Optional</i>
+                  {t('Target date')} <i>{t('Optional')}</i>
                 </span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="MM/DD/YYYY"
-                  maxLength={10}
-                  value={form.targetDate || ''}
-                  aria-invalid={!!dateError}
-                  onChange={event => {
-                    change('targetDate', event.target.value)
-                    setDateError('')
-                  }}
-                />
-                {dateError && <small className="field-error">{dateError}</small>}
-              </label>
+                <button
+                  type="button"
+                  className={`date-field ${form.targetDate ? '' : 'is-empty'}`}
+                  aria-label={t('Choose a date')}
+                  onClick={() => setShowDatePicker(true)}
+                >
+                  <CalendarDays size={17} />
+                  <span>
+                    {form.targetDate
+                      ? formatDate(form.targetDate, dateFormat)
+                      : datePattern(dateFormat)}
+                  </span>
+                </button>
+              </div>
 
               <div className="form-footer">
-                <span>
-                  {wish.id
-                    ? `Added ${dateLabel(wish.createdAt)} · date stays unchanged`
-                    : 'Your waiting time starts today.'}
-                </span>
                 <div>
                   <Button variant="text" onClick={onClose}>
-                    Cancel
+                    {t('Cancel')}
                   </Button>
                   <Button variant="filled" type="submit">
                     <Check size={17} />
-                    {wish.id ? 'Save changes' : 'Add to wishlist'}
+                    {wish.id ? t('Save changes') : t('Add to wishlist')}
                   </Button>
                 </div>
               </div>
@@ -1819,7 +1872,6 @@ function WishModal({
               ) : (
                 <div className="detail-placeholder">
                   <Heart size={30} />
-                  <span>A wish worth waiting for</span>
                 </div>
               )}
               <span className="category-tag">{wish.category}</span>
@@ -1827,19 +1879,12 @@ function WishModal({
 
             <div className="detail-head">
               <div>
-                <span className="modal-kicker">
-                  {wish.status === 'active'
-                    ? 'ON YOUR WISHLIST'
-                    : wish.status === 'achieved'
-                      ? 'A WISH FULFILLED'
-                      : 'LET GO, WITH CARE'}
-                </span>
                 <h2 id="modal-title" className="modal-title detail-title">
                   {wish.name}
                 </h2>
               </div>
               <Button variant="tonal" size="sm" onClick={onEdit}>
-                Edit wish
+                {t('Edit wish')}
               </Button>
             </div>
 
@@ -1847,77 +1892,77 @@ function WishModal({
 
             <div className="detail-stats">
               <div>
-                <span>Waiting for</span>
-                <b>{durationLabel(days)}</b>
+                <span>{t('Waiting for')}</span>
+                <b>{durationLabel(days, t)}</b>
               </div>
               <div>
-                <span>Added</span>
-                <b>{dateLabel(wish.createdAt)}</b>
+                <span>{t('Added')}</span>
+                <b>{formatDate(wish.createdAt, dateFormat)}</b>
               </div>
               {wish.targetDate && (
                 <div>
-                  <span>Target date</span>
+                  <span>{t('Target date')}</span>
                   <b>
-                    {dateLabel(wish.targetDate)} <small>· {targetLabel(wish.targetDate)}</small>
+                    {formatDate(wish.targetDate, dateFormat)}{' '}
+                    <small>· {targetLabel(wish.targetDate, t)}</small>
                   </b>
                 </div>
               )}
-              {wish.price && (
+              {price && (
                 <div>
-                  <span>Approx. price</span>
-                  <b>{wish.price}</b>
+                  <span>{t('Approx. price')}</span>
+                  <b>{price}</b>
                 </div>
               )}
               {wish.endedAt && (
                 <div>
-                  <span>{wish.status === 'achieved' ? 'Achieved' : 'Discarded'}</span>
-                  <b>{dateLabel(wish.endedAt)}</b>
+                  <span>{t(wish.status === 'achieved' ? 'Achieved' : 'Discarded')}</span>
+                  <b>{formatDate(wish.endedAt, dateFormat)}</b>
                 </div>
               )}
             </div>
 
             {wish.url && (
               <a className="product-link" href={wish.url} target="_blank" rel="noreferrer">
-                <ExternalLink size={16} /> Open product link
+                <ExternalLink size={16} /> {t('Open product link')}
               </a>
             )}
 
             {wish.status === 'active' ? (
               <div className="detail-actions">
                 <Button variant="text" onClick={() => onStatus('discarded')}>
-                  Let this one go
+                  {t('Let this one go')}
                 </Button>
                 <div className="active-detail-actions">
                   <Button variant="danger-quiet" onClick={() => onDelete(wish)}>
-                    <Trash2 size={16} /> Delete
+                    <Trash2 size={16} /> {t('Delete')}
                   </Button>
                   <Button variant="filled" onClick={() => setShowAchieve(value => !value)}>
-                    <Check size={17} /> I got this
+                    <Check size={17} /> {t('I got this')}
                   </Button>
                 </div>
                 {showAchieve && (
                   <div className="achieve-date">
-                    <label>
-                      Achievement date
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="MM/DD/YYYY"
-                        maxLength={10}
-                        value={achievedDate}
-                        onChange={event => setAchievedDate(event.target.value)}
-                      />
-                    </label>
+                    <div>
+                      <span>{t('Achievement date')}</span>
+                      <button
+                        type="button"
+                        className="date-field"
+                        onClick={() => setShowAchievedPicker(true)}
+                      >
+                        <CalendarDays size={16} />
+                        <span>{formatDate(achievedDate, dateFormat)}</span>
+                      </button>
+                    </div>
                     <Button
                       variant="filled"
                       size="sm"
-                      disabled={!parseDateField(achievedDate) || parseDateField(achievedDate)! > today()}
+                      disabled={!achievedDate || achievedDate > today()}
                       onClick={() => {
-                        const date = parseDateField(achievedDate)
-                        if (date) onStatus('achieved', date)
+                        if (achievedDate) onStatus('achieved', achievedDate)
                       }}
                     >
-                      Confirm
+                      {t('Confirm')}
                     </Button>
                   </div>
                 )}
@@ -1925,26 +1970,43 @@ function WishModal({
             ) : (
               <div className="detail-actions">
                 <span className={`status-pill ${wish.status}`}>
-                  {wish.status === 'achieved' ? <Check size={14} /> : <X size={14} />} {wish.status}
+                  {wish.status === 'achieved' ? <Check size={14} /> : <X size={14} />}{' '}
+                  {wish.status === 'achieved' ? t('Achieved') : t('Discarded')}
                 </span>
                 <Button variant="danger-quiet" onClick={() => onDelete(wish)}>
-                  <Trash2 size={16} /> Delete permanently
+                  <Trash2 size={16} /> {t('Delete permanently')}
                 </Button>
               </div>
             )}
           </>
         )}
       </motion.section>
+
+      {showDatePicker && (
+        <DatePicker
+          value={form.targetDate}
+          onSelect={iso => change('targetDate', iso)}
+          onClose={() => setShowDatePicker(false)}
+        />
+      )}
+      {showAchievedPicker && (
+        <DatePicker
+          value={achievedDate}
+          max={today()}
+          onSelect={setAchievedDate}
+          onClose={() => setShowAchievedPicker(false)}
+        />
+      )}
     </motion.div>
   )
 }
 
-function EmptySimple({ icon, title, text }: { icon: ReactNode; title: string; text: string }) {
+function EmptySimple({ icon, title, text }: { icon: ReactNode; title: string; text?: string }) {
   return (
     <section className="empty-simple">
       <div>{icon}</div>
       <h2>{title}</h2>
-      <p>{text}</p>
+      {text && <p>{text}</p>}
     </section>
   )
 }

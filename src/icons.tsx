@@ -84,6 +84,8 @@ export const Upload = symbol('upload', 'Upload')
 export const X = symbol('close', 'X')
 export const CheckCircle = symbol('check_circle', 'CheckCircle')
 export const ChevronDown = symbol('keyboard_arrow_down', 'ChevronDown')
+export const ChevronLeft = symbol('chevron_left', 'ChevronLeft')
+export const ChevronRight = symbol('chevron_right', 'ChevronRight')
 
 const coverAliases: Record<string, string> = {
   heart: 'favorite',
